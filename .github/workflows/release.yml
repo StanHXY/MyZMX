@@ -4,6 +4,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch: # by hand: Actions, release, Run workflow, and pick the tag
 permissions:
   contents: write
 jobs:

@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.1
+
+A calmer preview. Its title no longer has a background of its own: a rule parts it from the
+session's screen, in line with the list beside it. The title is centred, and its text quieter.
+
 ## v1.0.0
 
 The first release.

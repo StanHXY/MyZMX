@@ -60,8 +60,13 @@ The owner's words, from looking at real screens, newest last where they changed:
 - **Sections and items must not blur.** A computer's name, a rule, its sessions; air between
   sections.
 - **Rules run from edge to edge.** Inset ones were turned down. One row per session: compact.
-- **The selected row and the preview are one surface.** The preview's title is on a darker strip,
-  centred in it, and quieter than the screen under it. A frame around the preview was turned down.
+- **The selected row and the preview are one surface**, in one shade, joined. The preview's title
+  is on that surface too, parted from the screen by a rule and nothing else. A strip of its own
+  shade, a frame, and a preview without the shared shade were all turned down.
+- **What stands side by side lines up.** The preview's title is on the row of the list's first
+  group, one rule runs under both, and the screen starts beside the first session.
+- **A title is centred between the lines around it**: a row of air on both sides.
+- **The preview's title is quieter than the screen under it**; only the state keeps its colour.
 - **The preview shows only while a session is pointed at** (or picked with the keys).
 - **No decorative icons, no pills, no boxes.** Glyphs carry meaning or don't appear.
 - **Exact alignment** by display width, checked by rendering at the terminal's real line height.
@@ -115,9 +120,8 @@ something.
 |---|---|---|
 | `bright`, `text` | `#ffffff`, `#e8e8ed` | names and what is under the mouse, content |
 | `dim`, `faint` | `#98989d`, `#68686e` | second to that, hints and times |
-| `line` | `#2e2e32` | rules |
+| `line`, `under` | `#2e2e32`, `#232327` | rules; the thicker one under a title |
 | `panel` | `#1c1c1f` | the selected row and the preview |
-| `head` | `#08080a` | the preview's title |
 | `menuBg`, `menuOn`, `hover` | `#29292c`, `#3e3e43`, `#323236` | menus and buttons |
 | `blue`, `violet` | `#4da3ff`, `#9a7bff` | running, prompts; with violet, the line at the top |
 | `green`, `red` | `#32d15b`, `#ff6961` | ended fine; failed, lost, the question before a kill |

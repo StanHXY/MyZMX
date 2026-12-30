@@ -21,7 +21,7 @@ func brand() []span {
 }
 
 // light draws the line, from one colour to another; bend above 1 keeps the first one longer.
-// It is `dash`: "━" with air on both sides, or "▁" with what follows close under it.
+// It is `dash`: "━" with air on both sides, or "▁" with what follows right under it.
 func light(f *frame, from, to colour, bend float64, dash string) {
 	b, last := strings.Builder{}, ""
 	for x := 0; x < f.w; x++ {

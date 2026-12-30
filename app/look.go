@@ -18,23 +18,24 @@ type colour struct {
 }
 
 var (
-	text   = hex("#e8e8ed")
-	bright = hex("#ffffff")
-	dim    = hex("#98989d")
-	faint  = hex("#68686e")
-	line   = hex("#2e2e32") // between things
-	panel  = hex("#1c1c1f") // the raised surface: the selected session and its screen
-	head   = hex("#08080a") // the strip a preview's title is on: darker than anything else
-	edge   = hex("#37373b") // a line on it
-	hover  = hex("#323236")
-	menuBg = hex("#29292c")
-	menuOn = hex("#3e3e43")
-	blue   = hex("#4da3ff")
-	violet = hex("#9a7bff")
-	green  = hex("#32d15b")
-	red    = hex("#ff6961")
-	redBg  = hex("#3a1d1f")
-	ink    = hex("#101012")
+	text    = hex("#e8e8ed")
+	bright  = hex("#ffffff")
+	dim     = hex("#98989d")
+	faint   = hex("#68686e")
+	line    = hex("#2e2e32") // between things
+	panel   = hex("#1c1c1f") // the selected session and its screen
+	edge    = hex("#37373b") // a line on it
+	under   = hex("#232327") // the rule under a title: ▁ is thicker than ─, so it is fainter
+	underOn = hex("#2c2c30") // the same on the raised surface
+	hover   = hex("#323236")
+	menuBg  = hex("#29292c")
+	menuOn  = hex("#3e3e43")
+	blue    = hex("#4da3ff")
+	violet  = hex("#9a7bff")
+	green   = hex("#32d15b")
+	red     = hex("#ff6961")
+	redBg   = hex("#3a1d1f")
+	ink     = hex("#101012")
 )
 
 const (

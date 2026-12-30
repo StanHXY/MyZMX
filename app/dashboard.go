@@ -369,7 +369,7 @@ func (d *dashboard) draw(f *frame) {
 		}
 	default:
 		if split && (d.peek || len(d.view) == 0) {
-			d.preview(f, lw+3, f.w-lw-3-margin, bottom)
+			d.preview(f, lw+margin, f.w-lw-2*margin, bottom)
 		}
 		d.list(f, topRows+1, bottom, lw)
 	}
@@ -405,8 +405,8 @@ func (d *dashboard) columns(w int) (list int, split bool) {
 	return lw, true
 }
 
-// list: a section per machine, its name over its sessions; one row each, and a rule from edge
-// to edge under it.
+// list: a section per machine, its name and a rule over its sessions; one row each, and a rule
+// from edge to edge under it.
 func (d *dashboard) list(f *frame, top, bottom, lw int) {
 	ys, y := make([]int, len(d.rows)), 0
 	selRow, nameW := -1, 0
@@ -416,6 +416,9 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 		}
 		ys[i] = y
 		y += 2
+		if r.m != nil {
+			y++ // under the name's rule: the selected row reaches half a row up
+		}
 		if r.s != nil {
 			nameW = max(nameW, width(r.s.Name))
 			if r.s.key() == d.sel {
@@ -427,7 +430,7 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 	}
 	addY, room := y, bottom-top
 	if selRow >= 0 {
-		if y0 := ys[selRow] - 2; y0 < d.off {
+		if y0 := ys[selRow] - 3; y0 < d.off {
 			d.off = y0
 		} else if ys[selRow]+2 > d.off+room {
 			d.off = ys[selRow] + 2 - room
@@ -444,7 +447,9 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 		}
 		sel := r.s != nil && r.s.key() == d.sel
 		if y+1 < bottom {
-			if sel {
+			if r.m != nil {
+				f.put(y+1, 0, under.f, rep("▁", lw))
+			} else if sel {
 				f.put(y+1, 0, panel.f, rep("▀", lw))
 			} else if i+1 == len(d.rows) || d.rows[i+1].s == nil || d.rows[i+1].s.key() != d.sel {
 				f.put(y+1, 0, line.f, rep("─", lw))
@@ -480,7 +485,11 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 		if at := x + nameW + 2; end-gap-at > 3 {
 			f.put(y, at, back+wc.f, clip(what, end-gap-at))
 		}
-		for j := y; j < min(y+2, bottom); j++ { // the rule below is its too: no dead rows under the mouse
+		from := y
+		if i > 0 && d.rows[i-1].m != nil {
+			from-- // the air under the machine's name
+		}
+		for j := max(from, top); j < min(y+2, bottom); j++ { // the rule below is its too: no dead rows under the mouse
 			f.hot(j, 0, lw, action{"session", s.key(), ""})
 		}
 	}
@@ -537,7 +546,7 @@ func (d *dashboard) head(f *frame, y, right int, m *Machine, bottom int) {
 		f.put(y, right-width(say), faint.f, clip(say, right-margin-width(m.title())-gap))
 		return
 	}
-	if y+2 >= bottom {
+	if y+3 >= bottom {
 		return
 	}
 	c := faint
@@ -546,16 +555,18 @@ func (d *dashboard) head(f *frame, y, right int, m *Machine, bottom int) {
 		if d.hover == act {
 			c = bright
 		}
-		f.hot(y+2, 0, right, act)
+		f.hot(y+3, 0, right, act)
 	}
-	f.put(y+2, margin, c.f, clip(say, right-margin))
+	f.put(y+3, margin, c.f, clip(say, right-margin))
 }
 
-// preview: a title on a strip of its own shade, over the session's screen. The screen has
-// the shade of the selected row, so the two are one piece.
+// preview: a title, a rule and the session's screen, one surface with the selected row. The
+// title and the rule are on the rows of the list's first group, and the screen starts beside
+// its first session. The title has a row of air above and below, and is quieter than the
+// screen, which is what one looks at.
 func (d *dashboard) preview(f *frame, x, w, bottom int) {
-	s, b, y := d.current(), head.b, topRows+1
-	left := x - 3
+	s, b, y := d.current(), panel.b, topRows+1
+	left := x - margin
 	if s == nil {
 		if len(d.snaps) > 0 && len(d.all()) == 0 {
 			f.put(y, x, text.f, "No sessions yet")
@@ -563,12 +574,10 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 		}
 		return
 	}
-	for r := y + 2; r < bottom; r++ {
+	for r := topRows; r < bottom; r++ {
 		f.fill(r, left, f.w-left, panel)
 	}
-	for r := y - 1; r <= y+1; r++ {
-		f.fill(r, left, f.w-left, head)
-	}
+	f.put(y+1, left, b+underOn.f, rep("▁", f.w-left))
 	first := y + 3
 	k, cmd, _, _ := s.status()
 	copyID, up := "⧉ copy id", "up "+s.uptime()
@@ -587,7 +596,7 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 	} else {
 		end += gap + width(up)
 	}
-	title := []span{{text.f + bold, s.Name}}
+	title := []span{{dim.f + bold, s.Name}}
 	if !s.M.local() {
 		title = append(title, span{faint.f, " on " + s.M.Name})
 	}
@@ -595,13 +604,12 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 		cmd = marks[k].word
 	}
 	if room := end - gap - x - spansWidth(title) - gap - 2; room > 6 {
-		title = append(title, span{marks[k].c.f, "   " + marks[k].glyph + " "}, span{dim.f, clip(cmd, room)})
+		title = append(title, span{marks[k].c.f, "   " + marks[k].glyph + " "}, span{faint.f, clip(cmd, room)})
 	}
 	if dir := s.M.short(s.Cwd); dir != "~" && dir != "" && spansWidth(title)+gap+width(dir) <= end-gap-x {
 		title = append(title, span{faint.f, "   " + dir})
 	}
 	f.spans(y, x, b, title)
-	b = panel.b
 	switch {
 	case s.Lost:
 		f.put(first, x, b+faint.f, "zmx can't reach this session; x removes it")

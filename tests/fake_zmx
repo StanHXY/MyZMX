@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""A stand-in for `zmx`: sessions and labels in $ZMXUI_FAKE_ZMX/sessions.json.
+
+`attach` runs $ZMXUI_FAKE_SHELL (zsh -f -i) in a pty of its own until it ends or Ctrl+\\
+comes, so everything MyZMX draws around a session can be tried without the daemon.
+`history` prints <name>.vt from the same folder. $ZMXUI_FAKE_LS, if set, is appended to
+`ls` as it is.
+"""
+import fcntl
+import json
+import os
+import pty
+import select
+import shlex
+import signal
+import sys
+import termios
+import time
+import tty
+
+DIR = os.environ["ZMXUI_FAKE_ZMX"]
+FILE = os.path.join(DIR, "sessions.json")
+
+
+def load():
+    try:
+        with open(FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(s):
+    tmp = "%s.%d" % (FILE, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(s, f)
+    os.replace(tmp, FILE)
+
+
+def attach(args):
+    name = args[0]
+    s = load()
+    s.setdefault(name, {"created": str(int(time.time())), "cwd": os.getcwd(), "labels": {}})
+    s[name].update(pid=str(os.getpid()), clients="1")
+    save(s)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ["ZMX_SESSION"] = name
+        argv = args[1:] or shlex.split(os.environ.get("ZMXUI_FAKE_SHELL", "zsh -f -i"))
+        os.execvp(argv[0], argv)
+
+    def size(*_):
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))
+    size()
+    signal.signal(signal.SIGWINCH, size)
+    old = termios.tcgetattr(0)
+    tty.setraw(0)
+    ended, todo = False, b""
+    os.set_blocking(fd, False)
+    try:
+        while True:
+            r, w, _ = select.select([0, fd], [fd] if todo else [], [])
+            if w:
+                try:
+                    todo = todo[os.write(fd, todo[:4096]):]
+                except BlockingIOError:
+                    pass
+            if fd in r:
+                try:
+                    data = os.read(fd, 65536)
+                except OSError:
+                    data = b""
+                if not data:
+                    ended = True
+                    break
+                os.write(1, data)
+            if 0 in r:
+                data = os.read(0, 65536)
+                if not data or b"\x1c" in data:
+                    break
+                todo += data
+    finally:
+        termios.tcsetattr(0, termios.TCSADRAIN, old)
+        s = load()
+        if ended:
+            s.pop(name, None)
+        elif name in s:
+            s[name]["clients"] = "0"
+        save(s)
+    return 0
+
+
+def main(argv):
+    cmd, args = (argv[0], argv[1:]) if argv else ("ls", [])
+    s = load()
+    if cmd in ("ls", "list"):
+        if not s and not os.environ.get("ZMXUI_FAKE_LS"):
+            print("no sessions found")
+        for n, v in s.items():
+            print("name=%s\tpid=%s\tclients=%s\tcreated=%s\tcwd=%s" % (
+                n, v.get("pid", "1"), v.get("clients", "0"), v.get("created", ""), v.get("cwd", "")))
+        if os.environ.get("ZMXUI_FAKE_LS"):
+            print(os.environ["ZMXUI_FAKE_LS"])
+    elif cmd in ("get", "set"):
+        name = os.environ.get("ZMX_SESSION", "") if args[0] == "." else args[0]
+        if name not in s:
+            return 1
+        labels = s[name].setdefault("labels", {})
+        if cmd == "get":
+            print("\n".join("%s=%s" % kv for kv in labels.items()))
+            return 0
+        for kv in args[1:]:
+            k, _, v = kv.partition("=")
+            labels.pop(k, None)
+            if v:
+                labels[k] = v
+        save(s)
+    elif cmd in ("attach", "a"):
+        return attach(args)
+    elif cmd in ("kill", "k"):
+        if args[0] not in s:
+            return 1
+        del s[args[0]]
+        save(s)
+    elif cmd == "history":
+        try:
+            with open(os.path.join(DIR, args[0] + ".vt")) as f:
+                sys.stdout.write(f.read())
+        except OSError:
+            return 1
+    elif cmd == "version":
+        print("zmx 1.0.2 (fake)")
+    elif cmd == "help":
+        print("fake zmx usage")
+    elif cmd == "completions":
+        print(":")
+    return 0
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    sys.exit(main(sys.argv[1:]))

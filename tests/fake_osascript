@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""A stand-in for `osascript` running app/bridge.applescript: a Ghostty tab, simulated.
+
+The split tree, insertion, removal and resize follow Ghostty's own code
+(macos/Sources/Features/Splits/SplitTree.swift and SplitView.swift, 1.4): a binary tree
+with ratios; `resize_split` moves the nearest split of that direction above the pane, by
+*points*, and keeps its ratio between 0.1 and 0.9. Each pane's size is written the way its
+tty reports it: in device pixels (points x scale).
+
+$ZMXUI_FAKE_TTY is the folder it lives in:
+    tab.json     the state: tree, focus, size in points, scale, cell size in pixels
+    log.jsonl    one line per layout pass that reached the screen: every pane's rectangle
+    ttysNNN      "cols rows xpixel ypixel"
+"""
+import json
+import os
+import sys
+import time
+
+DIR = os.environ["ZMXUI_FAKE_TTY"]
+US = "\x1f"
+STATE = os.path.join(DIR, "tab.json")
+with open(STATE) as _f:
+    S = json.load(_f)
+DIRTY = [None]
+
+
+def leaves(n):
+    return [n["id"]] if "id" in n else leaves(n["a"]) + leaves(n["b"])
+
+
+def path(n, tid, p=()):
+    if "id" in n:
+        return p if n["id"] == tid else None
+    for side in ("a", "b"):
+        hit = path(n[side], tid, p + (side,))
+        if hit is not None:
+            return hit
+    return None
+
+
+def at(p):
+    n = S["tree"]
+    for side in p:
+        n = n[side]
+    return n
+
+
+def put(p, node):
+    if not p:
+        S["tree"] = node
+    else:
+        at(p[:-1])[p[-1]] = node
+
+
+def layout(n, x, y, w, h, out):
+    """SplitView.leftRect / rightRect: whole points, half of the 1 pt divider each side."""
+    if "id" in n:
+        out[n["id"]] = [x, y, w, h]
+    elif n["dir"] == "h":
+        first = w * n["r"] - 0.5
+        first -= first % 1
+        layout(n["a"], x, y, first, h, out)
+        layout(n["b"], x + first + 0.5, y, w - first - 0.5, h, out)
+    else:
+        first = h * n["r"] - 0.5
+        first -= first % 1
+        layout(n["a"], x, y, w, first, out)
+        layout(n["b"], x, y + first + 0.5, w, h - first - 0.5, out)
+
+
+def slots(n, w, h, p=()):
+    """Each split's slot, from the ratios alone (SplitTree.spatial)."""
+    out = {p: (w, h)}
+    if "id" in n:
+        return out
+    if n["dir"] == "h":
+        out.update(slots(n["a"], w * n["r"], h, p + ("a",)))
+        out.update(slots(n["b"], w * (1 - n["r"]), h, p + ("b",)))
+    else:
+        out.update(slots(n["a"], w, h * n["r"], p + ("a",)))
+        out.update(slots(n["b"], w, h * (1 - n["r"]), p + ("b",)))
+    return out
+
+
+def commit(why):
+    """One layout pass: what it puts on the screen, and what every tty is told."""
+    rects = {}
+    layout(S["tree"], 0, 0, S["w"], S["h"], rects)
+    k, pad = S["scale"], S.get("pad", 2)
+    for tid, (_, _, w, h) in rects.items():
+        pw, ph = int((w - 2 * pad) * k), int((h - 2 * pad) * k)
+        with open(os.path.join(DIR, S["ttys"][tid]), "w") as f:
+            f.write("%d %d %d %d" % (pw // S["cell"][0], ph // S["cell"][1], pw, ph))
+    with open(os.path.join(DIR, "log.jsonl"), "a") as f:
+        f.write(json.dumps({"why": why, "rects": rects}) + "\n")
+    S["bounds"] = rects
+
+
+def shown():
+    """The screen catches up with the changes made since the last pass."""
+    if DIRTY[0]:
+        commit(DIRTY[0])
+        DIRTY[0] = None
+
+
+def view_bounds(n):
+    """SplitTree.viewBounds: from the views as last laid out; a new view is 800 x 600."""
+    if "id" in n:
+        r = S.get("bounds", {}).get(n["id"])
+        return (r[2], r[3]) if r else (800, 600)
+    a, b = view_bounds(n["a"]), view_bounds(n["b"])
+    if n["dir"] == "h":
+        return a[0] + b[0], max(a[1], b[1])
+    return max(a[0], b[0]), a[1] + b[1]
+
+
+def resize(tid, direction, points):
+    p = path(S["tree"], tid)
+    want = "h" if direction in ("left", "right") else "v"
+    for i in range(len(p) - 1, -1, -1):
+        n = at(p[:i])
+        if n["dir"] == want:
+            w, h = slots(S["tree"], *view_bounds(S["tree"]))[tuple(p[:i])]
+            d = points / float(w if want == "h" else h)
+            n["r"] = max(0.1, min(0.9, n["r"] + (d if direction in ("right", "down") else -d)))
+            return
+
+
+def neighbour(tid, direction):
+    """goto_split: the nearest pane on that side."""
+    x, y, w, h = S["bounds"][tid]
+    best = None
+    for o, (ox, oy, ow, oh) in S["bounds"].items():
+        if direction == "left" and ox + ow <= x + 1 and oy < y + h and oy + oh > y:
+            d = (x - ox - ow, abs(oy - y))
+        elif direction == "up" and oy + oh <= y + 1 and ox < x + w and ox + ow > x:
+            d = (y - oy - oh, abs(ox - x))
+        else:
+            continue
+        if best is None or d < best[0]:
+            best = (d, o)
+    return best[1] if best else tid
+
+
+def new_pane():
+    S["n"] = S.get("n", 100) + 1
+    tid = "T%d" % S["n"]
+    S["ttys"][tid] = "ttys%03d" % S["n"]
+    return tid
+
+
+def step(f, out, term):
+    k = f[0]
+    if k == "tab":
+        out.append(["F", S["focus"]])
+        for tid in leaves(S["tree"]):
+            out.append(["T", tid, "/dev/" + S["ttys"][tid], "pane " + tid, "/tmp"])
+    elif k == "probe":
+        for tid in leaves(S["tree"]):
+            for d in ("left", "up"):
+                out.append(["N", tid, d, neighbour(tid, d)])
+    elif k == "bind":
+        if path(S["tree"], f[2]) is None:
+            raise LookupError("no pane " + f[2])
+        term[f[1]] = f[2]
+    elif k == "split":
+        src, tid, d = term[f[2]], new_pane(), f[3]
+        p = path(S["tree"], src)
+        old, new, first = {"id": src}, {"id": tid}, d in ("left", "up")
+        put(p, {"dir": "h" if d in ("left", "right") else "v", "r": 0.5,
+                "a": new if first else old, "b": old if first else new})
+        S["focus"] = term[f[1]] = tid
+        S.setdefault("inputs", {})[tid] = f[4]
+        DIRTY[0] = "split"
+    elif k == "newtab":
+        tid = new_pane()
+        S["old_tab"], S["tree"], S["bounds"] = S["tree"], {"id": tid}, {}
+        S["focus"] = term[f[1]] = tid
+        S.setdefault("inputs", {})[tid] = f[2]
+        DIRTY[0] = "newtab"
+    elif k == "close":
+        p = path(S["tree"], term.pop(f[1]))
+        put(p[:-1], at(p[:-1])["b" if p[-1] == "a" else "a"])
+        DIRTY[0] = "close"
+    elif k == "act":
+        name, _, arg = f[2].partition(":")
+        if name == "resize_split":
+            d, _, n = arg.partition(",")
+            resize(term[f[1]], d, int(n))
+            DIRTY[0] = "resize"
+    elif k == "wait":
+        shown()
+        time.sleep(int(f[1]) / 1000.0)
+    elif k == "focus":
+        S["focus"] = term[f[1]]
+    elif k == "report":
+        for uid, tid in term.items():
+            out.append(["R", uid, tid, "/dev/" + S["ttys"][tid]])
+    if S.get("each_step"):                               # the screen refreshes between steps
+        shown()
+
+
+def main(argv):
+    text = " ".join(argv)
+    if "backingScaleFactor" in text:                     # screenScale
+        if S.get("scale_unknown"):
+            return 1
+        print(S.get("scale_said", S["scale"]))
+        return 0
+    if "ZMXUI-BRIDGE" not in text:
+        return 0
+    S["runs"] = S.get("runs", 0) + 1
+    time.sleep(S.get("launch", 0.0))
+    if "bounds" not in S:
+        commit("start")
+    out, term = [], {}
+    try:
+        for op in argv[argv.index("-e") + 2:]:
+            step(op.split(US), out, term)
+    except LookupError as e:
+        sys.stderr.write("%s\n" % e)
+        return 1
+    shown()
+    with open(STATE, "w") as f:
+        json.dump(S, f)
+    print("\n".join(US.join(r) for r in out))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

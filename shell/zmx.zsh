@@ -1,12 +1,13 @@
-# zmx-ui: the zsh layer around zmx (https://zmx.sh).
+# MyZMX: the zsh layer around zmx (https://zmx.sh).
 #
-#   zmx                  full-screen session dashboard       (bin/zmx-ui)
-#   zmx ls [-a]          session list; -a adds the other Macs (bin/zmx-ui ls)
-#   zmx a [--host h] <name>   attach, drawn by zmx-ui with the session bar on top
+#   zmx                  full-screen session dashboard
+#   zmx ls [-a]          session list; -a adds the other computers
+#   zmx a [--host h] <name>   attach, drawn by MyZMX with the session bar on top
 #   zmx ka [--host h]    kill every session, after asking (also: zmx k --all)
 #   zmx note <name|.> [text]  show or set a session's note ("." is this session)
 #   zmx up [file] / zmx down [file]   start / stop the sessions a .zmx file lists
 #   zmx panes            arrange this Ghostty tab's splits with the mouse
+#   zmx help             every command and key, then zmx's own help
 #
 # Inside a session it also
 #   - keeps the window title at "<name> — <dir or command>" and sends OSC 7 (directory);
@@ -19,9 +20,9 @@
 # Outside one, in Ghostty, it opens the dashboard by itself: ZMXUI_AUTOSTART=always (every
 # new window, tab and split; the default), first (only the first window after Ghostty
 # starts) or off. Set it in ~/.zshrc before this file is sourced. Tabs and splits that
-# zmx-ui opens itself set ZMXUI_NO_AUTOSTART and go straight to their session.
+# MyZMX opens itself set ZMXUI_NO_AUTOSTART and go straight to their session.
 #
-# All drawing lives in bin/zmx-ui; this file only routes commands and records status.
+# All of that lives in bin/myzmx (app/zmx.go); this file calls it and records status.
 # Only zmx's public CLI and $ZMX_SESSION are used, so zmx updates don't break this.
 # Installed by install.sh as a symlink: ~/.config/zmx/zmx.zsh -> this file.
 
@@ -29,23 +30,11 @@ if (( ! $+commands[zmx] )) && [[ -x ~/.local/bin/zmx ]]; then path=(~/.local/bin
 (( $+commands[zmx] )) || return
 
 # Project root, found through the symlink (this file is <root>/shell/zmx.zsh)
-typeset -g _ZMXUI=${${(%):-%x}:A:h:h}/bin/zmx-ui
+typeset -g _ZMXUI=${_ZMXUI:-${${(%):-%x}:A:h:h}/bin/myzmx}
 
 eval "$(command zmx completions zsh)"
 
-zmx() {
-  if [[ ! -x $_ZMXUI ]]; then command zmx "$@"; return; fi
-  case $1 in
-    ''|ui)      if [[ -t 0 && -t 1 ]]; then "$_ZMXUI"; else "$_ZMXUI" ls; fi ;;
-    ls|l|list)  if (( $# == 1 )) || [[ $2 == (-a|--all) ]]; then shift; "$_ZMXUI" ls "$@"
-                else command zmx "$@"; fi ;;
-    a|attach)   shift; "$_ZMXUI" attach "$@" ;;
-    ka|kill-all) shift; "$_ZMXUI" kill-all "$@" ;;
-    k|kill)     if [[ $2 == (-a|--all) ]]; then shift 2; "$_ZMXUI" kill-all "$@"; else command zmx "$@"; fi ;;
-    note|up|down|panes) "$_ZMXUI" "$@" ;;
-    *)          command zmx "$@" ;;
-  esac
-}
+zmx() { if [[ -x $_ZMXUI ]]; then "$_ZMXUI" zmx "$@"; else command zmx "$@"; fi }
 
 # ---------- really inside a session? ----------
 # $ZMX_SESSION is inherited by everything started from a session, so an app launched
@@ -129,7 +118,10 @@ if [[ -n $ZMX_SESSION ]]; then
   add-zsh-hook preexec _zmxui_preexec
 
 # ---------- outside one: open Ghostty into the dashboard ----------
-elif [[ -o interactive && -t 0 && -t 1 && $TERM_PROGRAM == ghostty && -z $ZMXUI_NO_AUTOSTART ]]; then
+# (JetBrains' terminal, kitty and Alacritty started from a Ghostty shell inherit its
+# $TERM_PROGRAM, so they are told apart by their own variables.)
+elif [[ -o interactive && -t 0 && -t 1 && $TERM_PROGRAM == ghostty && -z $ZMXUI_NO_AUTOSTART &&
+        -z $TERMINAL_EMULATOR$KITTY_WINDOW_ID$ALACRITTY_WINDOW_ID ]]; then
   typeset -g _zmxui_auto=0
   case ${ZMXUI_AUTOSTART:-always} in
     always) _zmxui_auto=1 ;;

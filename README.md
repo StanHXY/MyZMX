@@ -1,221 +1,284 @@
-# zmx-ui
+<p align="center"><img src="docs/banner.png" alt="MyZMX: terminal sessions that outlive the window, on one screen" width="100%"></p>
 
-A small, quiet layer on top of [zmx](https://zmx.sh) for zsh + Ghostty on macOS.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#your-first-session">Your first session</a> ·
+  <a href="#a-tour">Tour</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#questions">Questions</a>
+</p>
 
-zmx keeps terminal sessions running after you close the window: a build, a long test
-run, an agent. You come back later and the screen is as you left it. zmx-ui adds a
-dashboard and visual cues on top. It does **not** modify zmx: it only calls zmx's
-public commands, so zmx can be updated freely.
+Close a terminal window and whatever ran in it dies: the build, the training run, the coding
+agent halfway through a fix. **MyZMX keeps them running, and shows them all on one screen.**
+
+- **Close the window, keep the work.** Open a new one and step back in where you left off.
+- **See everything at once.** What is running, what finished, what failed, on this Mac and on
+  every computer you can ssh to.
+- **Use the mouse.** Click a session to open it, right-click for the rest. There is nothing to
+  memorize.
+
+It is built on [zmx](https://zmx.sh), which keeps the sessions alive. MyZMX is the screen on top:
+one small program with no dependencies.
 
 ## Install
 
+You need a Mac with zsh (the default shell). [Ghostty](https://ghostty.org) is recommended;
+[other terminals](#which-terminals-work) work too.
+
+**1.** Paste this into your terminal:
+
 ```bash
-cd ~/Documents/MyProjects/zmx-ui
-./install.sh            # install or update; safe to re-run
-./install.sh --check    # show what is installed
-./install.sh --uninstall
+git clone https://github.com/StanHXY/MyZMX.git ~/MyZMX
+~/MyZMX/install.sh
 ```
 
-`install.sh` does three things:
+**2.** Open a new terminal window. In Ghostty the dashboard is already there. Anywhere else,
+type `zmx`.
 
-1. Downloads the official zmx release from zmx.sh, verifies its SHA-256, and puts it at `~/.local/bin/zmx`.
-2. Links `~/.config/zmx/zmx.zsh` to `shell/zmx.zsh` in this folder.
-3. Adds one `source` line to `~/.zshrc`.
+That's it. The installer brings zmx along, so there is nothing else to download.
 
-Open a new terminal window afterwards.
-
-## Use
-
-| Do | How |
+| Later on | Run |
 |---|---|
-| Open the dashboard | `zmx` |
-| Start or enter a session | `zmx a <name>` |
-| Leave it running | close the window, or `Ctrl + \` |
-| List sessions | `zmx ls` |
-| End a session | `zmx k <name>` |
-| End every session | `zmx ka` (or `zmx k --all`); asks first |
-| Give a session a note | `zmx note <name> <text>` (`.` is the session you're in; `""` clears it) |
-| Start a project's sessions | `zmx up` (reads `.zmx`, see below); `zmx down` ends them |
-| Every Mac's sessions | `zmx ls -a` |
+| Update | `git -C ~/MyZMX pull && ~/MyZMX/install.sh` (what is running keeps running) |
+| Check what is installed | `~/MyZMX/install.sh --check` |
+| Uninstall | `~/MyZMX/install.sh --uninstall` |
 
-zmx has no kill-all of its own; `zmx ka` is zmx-ui's. A session's ID is its name: give it
-to an agent and it can read the session with `zmx history <id>` or `zmx tail <id>`.
+<details>
+<summary>What the installer does to your Mac</summary>
 
-`zmx` and `zmx a <other>` never nest. Run inside a session, they switch the current
-window to the dashboard or to the other session instead of opening zmx-ui inside zmx-ui.
+<br>
 
-All other zmx commands (`zmx help`) work as usual.
+1. Downloads the official zmx from zmx.sh, checks its SHA-256, and puts it at
+   `~/.local/share/myzmx/bin/zmx`. If you had zmx at `~/.local/bin/zmx`, it moves there.
+2. Gets MyZMX: built in the cloned folder if you have [Go](https://go.dev/dl) 1.22 or newer,
+   otherwise downloaded from this page's releases, SHA-256 checked.
+3. Links it as `~/.local/bin/zmx` and `~/.local/bin/myzmx`. Any zmx command that isn't MyZMX's
+   own is passed on to the real zmx unchanged.
+4. Links `~/.config/zmx/zmx.zsh` and adds one `source` line to `~/.zshrc`.
 
-### Status and notifications
+It is safe to run again. Run it again if you move the folder. Uninstalling undoes all of it and
+puts zmx itself back at `~/.local/bin/zmx`.
 
-Inside a session, every command you run is recorded as zmx labels (no files, gone with
-the session): what runs, since when, and how it ended. The dashboard, the session bar
-and `zmx ls` show it the same way:
+</details>
 
-| Shows | Means |
+## Your first session
+
+1. Type `zmx a build`. You are now in a session called `build`, with a bar on top.
+2. Start something long, then **close the window**. It keeps running.
+3. Open a new window. The dashboard lists `build`. Click it, and you are back in.
+4. Press `Ctrl + \` to step out and leave it running.
+
+Now you know enough to use it. The rest of this page shows what else is there.
+
+## A tour
+
+### Everything on one screen
+
+<img src="docs/dashboard.png" alt="The dashboard: sessions on this Mac and on another one, with a live preview of the selected session" width="100%">
+
+Your sessions are on the left, grouped by computer. Point at one and its screen shows on the
+right, live. Click to open it.
+
+| | |
 |---|---|
-| `▸ make test   12m` | running for 12 minutes |
-| `✓ make test   3m ago` | ended fine |
-| `✗ make test   exit 1 · 3m ago` | failed (the only red in zmx-ui) |
-| `idle` | nothing run yet (or the session started before zmx-ui) |
-| `×` … `unreachable` | zmx lists it but can't reach it; `x` cleans it up |
+| `● 38m` | running, for 38 minutes |
+| `✓ 52m ago` | finished fine |
+| `✕ exit 1` | failed |
+| `○ idle` | nothing has run in it yet |
 
-When a command that ran 30 seconds or more ends, you get a notification: through
-Ghostty if the session is open somewhere, else from macOS. For sessions on another Mac,
-the dashboard notifies you here while it is open. `ZMXUI_NOTIFY_AFTER=60` changes the
-threshold, `ZMXUI_NOTIFY=0` turns it off.
+When a command that took 30 seconds or longer ends, you get a notification, so you don't have to
+keep looking.
 
-### Other Macs
+### Right-click for everything else
 
-Click `+ add a Mac` under the dashboard's list (or press `m`) and type its address:
-`mac-studio.local`, `stan@10.0.1.5`, or an alias from `~/.ssh/config` (those are offered
-as a list). zmx-ui connects to check it; if that Mac wants a password, it offers to sign
-in once: `ssh-copy-id` puts this Mac's key there (making a key first if there is none)
-and asks for that Mac's password, the only time it does. Then you give it a short name.
-The Mac needs Remote Login on (System Settings › General › Sharing).
+<img src="docs/menu.png" alt="Right-clicking a session: open, open in a tab or split, edit its note, copy its id, screen or output, kill" width="100%">
 
-Right-click a Mac's name in the list to rename it, sign in again, copy its address or
-remove it. Behind this is `~/.config/zmx-ui/hosts` (a name and an ssh destination per
-line), which you can also edit by hand.
+Open it in a new tab or split, copy its screen or all its output, or end it. Give it a **note**
+and the note stands in place of the command, so you see "frontend" and not `npm run dev`.
 
-The dashboard then groups sessions by Mac, and everything works the same for the other
-Mac's sessions: open, preview, notes, kill, tabs, splits. From the shell:
-`zmx a --host studio <name>`, `zmx ls -a`, `zmx ka --host studio`. One ssh connection is
-reused for ten minutes, so refreshing costs a round trip, not a login. The other Mac needs
-this repo installed too (`./install.sh`).
+### Find one among many
 
-### Arranging panes
+<img src="docs/find.png" alt="Typing after a slash leaves only the sessions that match" width="100%">
 
-`p` in the dashboard (or right-click a session › panes… › arrange panes…, or `zmx panes`)
-shows this Ghostty tab's splits as a picture: every pane where it is, at its real size,
-including ones you made with Ghostty's own keys.
+Press `/` and type part of a name, note, command, folder or computer. `Enter` keeps the filter,
+`Esc` clears it.
 
-- Drag a gap between two panes to resize them (it shows how they share the room).
-- Right-click a pane to split it right / down / left / up, choose what it shows, or close it.
-- Drag a session (or the dashboard, or a plain shell) from the left column onto a pane.
-- Click one of the layouts at the top to start from it (`1`–`8` too).
-- `Enter` makes the tab look like the picture; `t` builds it in a new tab instead; `Esc` changes nothing.
+### Inside a session
 
-Panes that run zmx-ui switch to what you gave them; a pane at a shell prompt gets the
-command typed in; a pane busy with something else is left as it is.
+<img src="docs/session.png" alt="A session: on top the way back to the dashboard, its name and a copy button, with the terminal below" width="100%">
 
-### Opening Ghostty into the dashboard
+It is your normal shell with a slim bar on top. The bar's line takes the color of what happened:
+here, red for the tests that failed.
 
-Every new Ghostty window, tab and split opens the dashboard; quitting it (`q`) leaves you
-at a normal prompt, and picking a session opens it right there. Set `ZMXUI_AUTOSTART` in
-`~/.zshrc` before the zmx-ui line to change that: `first` (only the first window after
-Ghostty starts) or `off`. Tabs and splits that zmx-ui opens itself go straight to their
-session.
+| To | Do |
+|---|---|
+| Go back to the dashboard | click `‹ sessions` |
+| Leave it running | `Ctrl + \`, or just close the window |
+| Scroll back | wheel or trackpad; start typing to return |
+| Copy | drag over the text; it is copied when you let go |
+| See its command, folder and times | point at its name |
+| Find, paste, add a note, split | right-click |
 
-### A project's sessions: `.zmx`
+vim, htop and other programs that use the mouse still get it.
+
+### Your other computers
+
+<img src="docs/computer.png" alt="Adding a computer by typing its ssh address at the bottom of the dashboard" width="100%">
+
+Click `+ add a computer` and type what you would give ssh, like `me@gpu-server` or an alias from
+`~/.ssh/config`. Its sessions join your dashboard and open like any other.
+
+Those sessions belong to that computer. **Your Mac can sleep, go offline or shut down, and they
+keep running.** When you are back, an open session reconnects by itself.
+
+| The other computer | Needs |
+|---|---|
+| A Mac | Remote Login on (System Settings › General › Sharing), and MyZMX |
+| A Linux server | nothing. If it has no zmx, MyZMX offers to put one file in your home folder there; no root needed |
+
+MyZMX uses your own ssh, with your keys and settings.
+
+### Arrange Ghostty's panes
+
+<img src="docs/panes.png" alt="The pane arranger: this tab's splits as a picture, with layouts on top and sessions to drag in from the left" width="100%">
+
+Press `p` to see this tab's splits as a picture. Pick a layout, drag the gaps to resize, and drag
+sessions onto panes. `Enter` makes the tab look like the picture; `Esc` changes nothing.
+
+### Let your coding agent look
+
+Tell your agent "the build runs in my zmx session `build`". When it looks for zmx on your Mac, it
+finds out how to read that session, run things in it and wait for the result. You don't have to
+install anything.
+
+<details>
+<summary>The commands, for agents and your own scripts</summary>
+
+<br>
+
+| Command | Does |
+|---|---|
+| `myzmx ls --json -a` | every session and what it is doing |
+| `myzmx read build` | the end of what it printed |
+| `myzmx run build make` | run `make` in it; exits as `make` does |
+| `myzmx wait build` | wait until its command ends |
+| `myzmx send build "text"` | type a line into it |
+
+All take `--host <computer>`. `zmx guide` prints the full instructions. If you'd rather have Claude
+Code know them beforehand, `~/MyZMX/install.sh --skill` adds them as a skill; for other agents they
+are in [SKILL.md](skills/zmx-sessions/SKILL.md).
+
+</details>
+
+### Start a whole project at once
+
+Put a file called `.zmx` in your project, with one session per line and the command to start in it:
 
 ```
-# .zmx: one session per line, then the command to start in it (optional)
 web     npm run dev
 tests   npm test -- --watch
 agent   claude
 ```
 
-`zmx up` starts every one that isn't running yet, in the file's folder, without
-attaching (`zmx up --tabs` then opens each in a Ghostty tab). Each starts as `zmx a`
-would, with the command typed in, so the session stays when the command ends.
-`zmx down` kills them (asks first).
+`zmx up` starts them all and `zmx down` ends them. `zmx up --tabs` also opens each in a Ghostty tab.
 
-### Dashboard keys
+### See what it costs you
 
-| Key | Action |
+<img src="docs/performance.png" alt="The performance sheet: processor and memory use of MyZMX and zmx, apart from the programs in the sessions" width="100%">
+
+Press `f` to see what MyZMX and zmx use themselves, apart from your programs. With four sessions on
+our Linux test machine, the dashboard took about 1% of one core in front and 0.2% in the background.
+
+### Every key, any time
+
+<img src="docs/help.png" alt="The help sheet: every key and command" width="100%">
+
+Press `?` on any screen. The keys along the bottom are buttons too.
+
+## Commands
+
+| Command | Does |
 |---|---|
-| `↑` `↓` | select a session |
-| `Enter` | open it here (when you detach, you're back in the dashboard). Inside a session it opens a new tab instead |
-| `/` | find: filter by name, note, command, directory or Mac as you type; `Enter` keeps the filter, `Esc` clears it |
-| `e` | edit the selected session's note |
-| `t` | open it in a new Ghostty tab |
-| `s` | open it in a split: right, down, left or up |
-| `p` | arrange this tab's panes (see Arranging panes) |
-| `a` | open every background session, each in its own tab |
-| `n` | new session |
-| `m` | add another Mac |
-| `x` | kill the selected session (asks first) |
-| `X` | kill every session on the selected session's Mac (type `yes`) |
-| `r` | refresh |
-| `q` | quit |
+| `zmx` | open the dashboard |
+| `zmx a <name>` | start a session, or step back into it |
+| `zmx a --host <computer> <name>` | the same, on another computer |
+| `zmx ls` / `zmx ls -a` | list this Mac's sessions / every computer's |
+| `zmx note <name> <text>` | give it a note (`.` is the session you are in) |
+| `zmx k <name>` / `zmx ka` | end a session / all of them |
+| `zmx up` / `zmx down` | start / end the sessions in `.zmx` |
+| `zmx panes` | arrange this Ghostty tab's panes |
+| `zmx help` | every command and key |
 
-The mouse works too: pointing at a session selects it, a click opens it, the wheel moves
-through the list, and every key in the bottom bar can be clicked. `⧉ <id>` under each
-session copies its ID.
+Every other zmx command works as before.
 
-Right-click a session for a menu: open (here, in a new tab, in a split), edit its note,
-copy its ID, copy its screen, copy all its output (handy for pasting into an agent),
-kill. Right-click a Mac's name to rename, sign in or remove it. Right-click anywhere else
-for new session, open all in tabs, find, add a Mac, arrange panes, refresh and kill all.
+## Settings
 
-The right side is a live preview of the selected session's screen, in its own colours. In a narrow window
-the preview goes away and the list takes the whole width; the bars drop their least
-useful parts first (the session bar keeps `☰ sessions` longest). Each row shows how
-long the session has run and what is running in it now.
+Put these in `~/.zshrc`, above the line the installer added.
 
-### Inside a session
-
-`zmx a <name>` shows the session under a bar pinned to the top row: the session name,
-its directory, what is running and how long it has been up. zmx-ui draws the session
-itself (the way tmux does), so the bar never scrolls away and goes away when you leave.
-
-| Do | How |
+| Setting | What it does |
 |---|---|
-| Scroll back | wheel or trackpad. The bar shows how far up you are; `q`, `Esc` or any typing returns |
-| Scroll by page | `PgUp` / `PgDn` while scrolled back (`g` top, `G` bottom) |
-| Copy | drag to select; it is copied when you let go |
-| Ghostty's own selection | hold `Shift` while dragging |
-| Leave, keep it running | `Ctrl + \` or close the window |
-| Copy the session ID | click `⧉ copy id` in the bar |
-| Go to the dashboard | click `☰ sessions` in the bar, or run `zmx` |
-| Find in the scrollback | right-click › find…, or `/` while scrolled back. Matches are highlighted; `↑` `↓` (or `n` `N`) move between them, `Enter` keeps them, `Esc` returns |
-| Note | right-click › edit note… |
-| Ghostty splits | right-click › panes…: arrange panes… (the picture above), split right / down / left / up (a plain shell, a new session or one of the others), move to the pane on any side, equal sizes, zoom, close this pane |
-| More | right-click: copy, paste, copy ID / screen / all output, scroll to top, all sessions, detach |
+| `ZMXUI_AUTOSTART=first` | the dashboard opens only in the first window after Ghostty starts. `always` (default): in every new window, tab and split. `off`: never |
+| `ZMXUI_NOTIFY_AFTER=120` | notify only for commands that took this many seconds (30) |
+| `ZMXUI_NOTIFY=0` | no notifications |
+| `ZMXUI_BAR=0` | no bar on top of sessions |
 
-Programs that use the mouse themselves (vim with `mouse=a`, htop) still get it, right
-clicks included; right-click the bar for the menu there. In
-full-screen programs that don't (less, man), the wheel scrolls them as usual.
+## Questions
 
-This works the same over SSH. Set `ZMXUI_BAR=0` for plain `zmx attach`.
+#### Which terminals work?
 
-### Look
+All the usual ones: Ghostty, VS Code, Terminal, iTerm. Tabs, splits, the pane arranger and the
+dashboard opening by itself need Ghostty.
 
-One accent colour (blue) for labels, selection and what is running, green for
-"attached" and "ended fine", red only for a failed command, one grey scale for everything
-else. Labels are solid square blocks; the top and bottom bars are full-width
-bands. No boxes: sections are separated by thin full-width rules, columns are aligned, and
-numbers are right-aligned.
+<details>
+<summary>Two settings that make VS Code nicer</summary>
 
-## Files
+```jsonc
+"terminal.integrated.rightClickBehavior": "nothing",   // only MyZMX's menu opens
+"terminal.integrated.tabs.title": "${sequence}"        // the tab shows the session's name
+```
 
-| Path | What |
-|---|---|
-| `install.sh` | installer / updater / checker (bash 3.2, macOS default) |
-| `shell/zmx.zsh` | zsh layer: routes `zmx`, `ls`, `a`, `ka`, `note`, `up`, `down` to `bin/zmx-ui`; inside a session records status and notifies; outside, opens Ghostty into the dashboard |
-| `bin/zmx-ui` | entry point: dashboard, `ls`, `attach`, `kill-all`, `note`, `up`, `down` |
-| `lib/zmxui/` | the code: `look.py` (palette, spacing), `data.py` (parsing, status, notes), `machines.py` (this Mac and the others, over ssh), `listing.py`, `dashboard.py`, `session.py` (attach host and bar), `vt.py` (screen model), `app.py` (switches between dashboard and sessions in one window), `menu.py` (right-click menu), `ghostty.py` (tabs, splits, panes), `layout.py` (reads and applies a tab's splits), `arrange.py` (the pane arranger), `ctl.py` (the arranger telling another pane's zmx-ui what to show), `link.py` (talks to the host from inside a session), `killall.py`, `note.py`, `up.py` |
-| `DESIGN.md` | MyZMX's design record: purpose, the owner's preferences, visual language, references |
-| `AGENTS.md` | notes for AI agents working on this project |
+</details>
 
-## Updating zmx
+#### Do sessions survive a restart?
 
-Change `ZMX_VERSION` at the top of `install.sh` (or run `ZMX_VERSION=1.1.0 ./install.sh`).
-If a new zmx changes the format of `zmx ls`, zmx-ui shows zmx's raw output instead of
-breaking. Then adjust `list_sessions` in `lib/zmxui/data.py`.
+No. They end when the computer they run on shuts down or restarts; sleep only pauses them. For
+work that must go on, run it on a computer that stays awake and add that one to your dashboard.
 
-## Notes
+#### How is this different from plain `ssh server` in a session?
 
-- Other terminals (VS Code's, Terminal, iTerm) get the dashboard, sessions, the bar,
-  notes, find and other Macs too. What belongs to Ghostty (tabs, splits, arranging
-  panes) is greyed out there, and only Ghostty opens into the dashboard by itself.
-  Copying goes straight to the Mac's clipboard as well, since not every terminal lets a
-  program set it.
-- A terminal started from inside a session isn't in it: an app you launched from a
-  session (`code .`) inherits `$ZMX_SESSION`, and zmx-ui ignores it there, so `zmx a`
-  works and that terminal's commands don't show up as the session's status.
+Plain ssh ends when the connection drops, and what ran in it may end too. The session then says
+`disconnected`. With `zmx a --host server name` the session lives on the server and survives.
 
-- Sessions live until the Mac shuts down, restarts or logs out. Sleep pauses them; it
-  doesn't end them. For an always-on setup, run sessions on a Mac that never sleeps and
-  add it in the dashboard (see Other Macs).
+#### I use zmx inside zmx. Is that a problem?
+
+No. MyZMX notices the one around it. `Ctrl + \` leaves the innermost session first.
+
+#### My sessions on a Linux server vanish when I log out.
+
+Some servers end everything at logout. Ask for `loginctl enable-linger <you>` there.
+
+#### The text is too big or feels crowded.
+
+The size is your terminal's: `Cmd + -` in Ghostty, or `font-size` in its settings.
+
+#### `zmx: command not found`
+
+Open a new window. If it stays, run `~/MyZMX/install.sh --check`.
+
+#### macOS asks whether Ghostty may be controlled.
+
+That is for tabs, splits and the pane arranger. You can change your answer under System Settings ›
+Privacy & Security › Automation.
+
+## Contributing
+
+MyZMX is written in Go, with the standard library only. [AGENTS.md](AGENTS.md) explains how it
+works and [DESIGN.md](DESIGN.md) why it looks and behaves the way it does. `go test ./...` needs zsh
+and python3.
+
+To release, add the version to [CHANGELOG.md](CHANGELOG.md), then push a tag like `v1.0.1`; GitHub
+builds and publishes the rest.
+
+## License
+
+[MIT](LICENSE). zmx is a separate project with its own license.

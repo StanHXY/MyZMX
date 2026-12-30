@@ -1,6 +1,6 @@
 # MyZMX: design, preferences and references
 
-MyZMX is the working name of this project (the code is `zmx-ui`): a refined, consistent
+MyZMX is a refined, consistent
 interface over [zmx](https://zmx.sh) sessions in Ghostty on macOS. zmx keeps the
 sessions alive; MyZMX is how you see them, move between them and arrange them.
 
@@ -41,36 +41,57 @@ screen, so treat them as requirements, not suggestions.
 
 ### Look
 
-- **Refined but consistent** ("高级但统一"): one visual language across the dashboard,
-  `zmx ls` and the session bar.
-- **No per-session colours or tints.** Entering a session must not change the window's
-  colours.
-- **No decorative icons.** The ◆ session icon was rejected. Glyphs carry meaning (status,
-  copy, sessions) or they don't appear.
-- **No rounded pills.** "Too timid." Labels are solid square blocks, flush left.
-- **Long, full-width rules** separate sessions. No boxes around anything.
-- **Exact alignment.** Columns line up by display width (CJK text included), numbers are
-  right-aligned, and alignment is checked by rendering, never by eye.
-- **The selected row fills its space.** The highlight runs from rule to rule (half-blocks
-  carry it into the rule rows), the same height as the row looks.
-- **Headers are quieter than content.** In the preview, the session name is dim and the
-  screen under it is bright. Home (`~`) says nothing and is left out.
-- **Every width works.** A narrow window drops the preview, then the least useful parts
-  of each bar, in a fixed order. Nothing overlaps.
+The owner's words, from looking at real screens, newest last where they changed:
+
+- **Refined but consistent** ("高级但统一"), slightly Apple. One visual language everywhere.
+- **What matters more looks like more**, in five steps: the logo; the session that is selected;
+  the other names; groups, commands and counts; times and hints. Bold is for the first two only.
+- **The top is one row over a thin line.** A tall band was "too thick and ugly"; a line in the colours
+  of all states was "花里胡哨", and a bright one "too eye-catching". In the dashboard it is one quiet
+  gradient, blue into violet; in a session it has the colour of its state.
+- **Surfaces touch.** Line, preview title, preview and footer meet without gaps; air belongs inside
+  a surface, not between two.
+- **The logo is a grey `My` and a blue `ZMX`**, both bold. The banner sets ZMX on a solid block; in
+  the terminal that crowded the y. Symbols, wide letters and a gradient in it were turned down.
+- **What is running stands at the far right of the top, in plain words**; only a failure is red.
+- **A session's top has three things**: back, the session's name with its state, copy. The rest
+  (command, folder, times, note) shows while the name is pointed at. More than that at once was
+  "挤成一坨".
+- **Sections and items must not blur.** A computer's name, a rule, its sessions; air between
+  sections.
+- **Rules run from edge to edge.** Inset ones were turned down. One row per session: compact.
+- **The selected row and the preview are one surface.** The preview's title is on a darker strip,
+  centred in it, and quieter than the screen under it. A frame around the preview was turned down.
+- **The preview shows only while a session is pointed at** (or picked with the keys).
+- **No decorative icons, no pills, no boxes.** Glyphs carry meaning or don't appear.
+- **Exact alignment** by display width, checked by rendering at the terminal's real line height.
+- **Every width works.** Parts go in a fixed order; nothing overlaps.
 
 ### Behaviour
 
-- **The session bar is real UI.** It is pinned to the top row whatever you scroll, and it
+- **The session bar is real UI.** It is pinned to the top whatever you scroll, and it
   is gone when you leave. A bar faked with a Ghostty split, a prompt prefix or scroll
   regions was tried and turned down: "do it the UI way, no shortcuts."
 - **Never nest.** `zmx` or `zmx a other` inside a session switches the window to the
-  dashboard or the other session; MyZMX never runs inside itself.
+  dashboard or the other session; MyZMX never runs inside itself. Through ssh into another computer it
+  can't switch, so the inner one gives up its own bar and the outer one names both.
 - **Ctrl+\ goes back where you came from**: the shell if you came from the shell, the
   dashboard if you came from there.
 - **Mouse first.** Hover highlights, click enters, right-click opens a menu wherever there
   is something to do, the footer's keys are buttons. Programs that want the mouse
   (vim, htop) still get it.
 - **Kill all exists**, with a confirmation. zmx doesn't have one.
+- **Killing asks in red, and Return is the answer.** No typing `y` or `yes`: Return kills,
+  Esc doesn't, and both can be clicked. What was typed before the question can't answer it.
+- **Sessions belong to the computer they run on.** Others only look: they see all of them,
+  whoever made them, and nothing they do with panes and windows changes anything there. A plain
+  `ssh` in a session is allowed to die with its connection; a session on that computer is not.
+- **ssh stays simple**: the user's own, nothing copied, nothing configured. (An earlier version
+  copied a key to the other Mac; no longer.)
+- **An agent finds its way by itself.** Told only of "my zmx session build", it asks zmx, and zmx
+  tells it: `zmx help`, `zmx ls`, `zmx guide`. A skill exists too, but isn't needed.
+- **A question before anything is put on another computer.**
+- **What it costs is visible**: `performance`, in the dashboard's footer.
 - **Every new Ghostty window and tab opens into the dashboard** (splits too). Quitting
   it leaves a normal prompt; tabs and splits MyZMX opens go straight to their session.
 - **Visual over textual configuration** where it can be done. Other Macs are added from
@@ -87,74 +108,37 @@ screen, so treat them as requirements, not suggestions.
 
 ### Palette
 
-One accent, one green, one red, and a grey scale. Defined once, in `lib/zmxui/look.py`.
+macOS's own dark greys and system colours, in `app/look.go`. Grey is the interface; colour says
+something.
 
 | Name | Hex | Used for |
 |---|---|---|
-| `TEXT` | `#d7dae0` | body text |
-| `BRIGHT` | `#f4f5f7` | names, what is under the mouse |
-| `DIM` | `#8b8f98` | secondary text, headers |
-| `FAINT` | `#5c626d` | hints, idle, IDs |
-| `LINE` | `#30353d` | rules and dividers |
-| `ACCENT` | `#7aa2f7` | the `zmx` block, key letters, running, the current search match |
-| `OK` | `#7ee0a0` | attached, ended fine |
-| `ERR` | `#e5737d` | a failed command, and nothing else |
-| `INK` | `#111416` | text on the accent (Ghostty's background) |
-| `SEL` | `#1b2027` | the selected row |
-| `BAR_BG` | `#191d22` | top and bottom bands |
-| `HOVER` | `#2a3038` | a button under the mouse |
-| `MENU` / `MENU_HOVER` / `MENU_LINE` | `#262b33` / `#353c47` / `#3a414c` | right-click menus |
-
-Ghostty's theme is Abernathy (background `#111416`, 85% opacity, blur). Cells with a
-background colour are drawn opaque, so bands and menus read as solid surfaces over the
-translucent window.
+| `bright`, `text` | `#ffffff`, `#e8e8ed` | names and what is under the mouse, content |
+| `dim`, `faint` | `#98989d`, `#68686e` | second to that, hints and times |
+| `line` | `#2e2e32` | rules |
+| `panel` | `#1c1c1f` | the selected row and the preview |
+| `head` | `#08080a` | the preview's title |
+| `menuBg`, `menuOn`, `hover` | `#29292c`, `#3e3e43`, `#323236` | menus and buttons |
+| `blue`, `violet` | `#4da3ff`, `#9a7bff` | running, prompts; with violet, the line at the top |
+| `green`, `red` | `#32d15b`, `#ff6961` | ended fine; failed, lost, the question before a kill |
 
 ### Glyphs
 
-| Glyph | Meaning |
-|---|---|
-| `●` / `○` / `×` | attached / in the background / unreachable |
-| `▸` / `✓` / `✗` | running / ended fine / failed |
-| `⧉` | copy (the session ID) |
-| `☰` | all sessions (the dashboard) |
-| `─` `│` `┤` | rules and the list/preview divider |
-| `▄` `▀` | half-blocks that carry the selected row's background into the rule rows |
+`●` running, `✓` done, `✕` failed, `○` idle, `×` can't be reached, `⧉` copy, `‹` back. `▄` `▀`
+carry a surface half a row further, so text sits in its middle.
 
 ### Spacing
 
-- `MARGIN` = 2 cells at the left and right edges.
-- `GAP` = 3 cells between columns and between bar items.
-- `  •  ` between footer hints; `   ·   ` between items in the session bar.
-
-### Components
-
-- **Block**: the one strong element per screen. A solid accent rectangle with two cells
-  of padding (`  zmx  `, `  ● build  `), flush with the left edge.
-- **Band**: a full-width `BAR_BG` row: the dashboard's header and footer, the session bar.
-- **Rule**: a full-width `─` line between sessions, never a box.
-- **Row card**: a session in the list: dot, name, note, uptime on the first line; status
-  and `⧉ id` on the second; a rule under it. Selected: `SEL` from rule to rule.
-- **Group header**: a Mac's name (dim, bold) and its session count, when there is more
-  than one Mac.
-- **Status line**: the same everywhere: glyph, command, detail (`▸ make test   12m`).
-- **Buttons**: text with a cell of padding; `HOVER` background under the mouse.
-- **Menu**: a square `MENU` panel with a row of padding above and below, items with their
-  key on the right in `FAINT`, thin dividers. Chained menus open where the last one was.
-- **Prompt**: a line typed into the footer or the session bar: accent label, bright text,
-  a thin cursor `▏`, the keys to finish on the right; a faint example when it is empty.
-- **Quiet button**: `+  add a Mac` under the list, `FAINT` until the mouse is on it.
-- **Tiles** (the arranger): each pane a flat `BAR_BG` rectangle, the selected one `MENU`
-  with an accent `▎` down its left edge; the gaps between tiles are the dividers, drawn
-  `┃`/`━` in accent with the split ratio (`40 : 60`) only while pointed at or dragged.
-  Layout thumbnails are 8×3 half-block pictures in `FAINT`, accent under the mouse.
+`margin` 2 cells at the edges, `gap` 3 between things; things that belong together are closer
+than that, groups are further apart.
 
 ## Interaction model
 
 | Where | Mouse | Keys |
 |---|---|---|
-| Dashboard | hover selects, click opens, wheel moves, right-click menu (a session, a Mac's name, elsewhere), footer keys are buttons, `⧉` copies the ID, `+ add a Mac` | `⏎` `/` `e` `t` `s` `p` `n` `m` `x` `X` `q` |
+| Dashboard | hover selects, click opens, wheel moves, right-click menu (a session, a Mac's name, elsewhere), footer keys are buttons, `⧉` copies the ID, `+ add a computer` | `⏎` `/` `e` `t` `s` `p` `f` `n` `m` `x` `X` `q` |
 | Pane arranger | click a layout, drag a gap, drag a session onto a pane, right-click a pane | arrows, `r` `d` split, `x` close, `=` equal, `1`–`8` layouts, `⏎` apply, `t` new tab, `Esc` |
-| Session | wheel scrolls MyZMX's own scrollback, drag selects and copies, bar buttons, right-click menu | everything goes to the program; `Ctrl+\` detaches |
+| Session | wheel scrolls MyZMX's own scrollback, drag selects and copies, the bar's buttons, right-click menu | everything goes to the program; `Ctrl+\` detaches |
 | Scrolled back | wheel | `q`/`Esc` back, `/` find, `n`/`N` next match, `g`/`G` |
 | Menus | hover, click, press-drag-release | arrows, `⏎`, the item's key, `Esc` |
 
@@ -162,6 +146,30 @@ translucent window.
 
 The larger choices, each with what was asked, what was weighed, what was built, what it
 achieves and where it stops. Newest first.
+
+### Go instead of Python, and sessions on any computer (December 2026)
+
+**Asked for.** Lighter, faster, more compatible, losing nothing; sessions on a plain Linux
+server that survive this computer being switched off.
+
+**Measured first.** The same screen model in Go took in output 15 to 20 times faster than in
+Python, and the program started in 1 ms instead of 25. It is one file with nothing to install,
+which also made the second part possible: a server without zmx gets our own small session keeper.
+
+**What was built.** The whole program again in Go, checked against the Python one (6000 random
+inputs to the screen model, no difference; the same tests). A keeper that speaks zmx's command
+line. Reconnecting by itself. A protocol for one MyZMX inside another.
+
+**Holes found on the way, and closed.** Reconnecting to a session that had ended made an empty new
+one of the same name. Two servers with the same host name were taken for one computer. A cluster's
+shared home folder mixed up its machines' sessions. A slow answer could make a live session
+unreachable. ssh dying under an inner MyZMX left Ctrl+\ with nobody to answer. A note could carry
+terminal commands. Another computer's clock made times wrong.
+
+**Where it stops.** Sessions don't survive their own computer's restart. A server may end them at
+logout (systemd's `KillUserProcesses`). A session has one size, so a small window on it makes it
+small for everyone until someone else uses it. Inside plain zmx or tmux on a server without
+MyZMX, Ctrl+\ goes to the nearest one that knows it.
 
 ### Outside Ghostty (December 2026)
 
@@ -201,9 +209,16 @@ dashboard (`q` does), and quitting can't hang. Both bugs were in Ghostty too.
 A simpler "basic mode" for terminals other than Ghostty was considered; the owner chose
 to try making the full UI compatible first.
 
-**Where it stops.** VS Code names its tab and icon after the running program, which is
-Python; `"terminal.integrated.tabs.title": "${sequence}"` makes it show `zmx` (the title
-MyZMX sets). Notifications through the terminal (OSC 777) only show in Ghostty; in
+**A second look, with tests this time** (`app/terminal_test.go`). The dashboard, the bar,
+menus, vim, less and scrollback were compared with what xterm.js, the engine of VS Code's
+terminal, shows for the same bytes. Found and fixed: a dashboard that had been in a session
+survived its window; a big paste while the program was printing froze the pane; every frame
+cleared the whole window (flicker, 2.5 KB a second at rest, now 0.1); typed Chinese could
+lose a character; macOS's Terminal before macOS 26 got colours it can't read; JetBrains'
+terminal, kitty and Alacritty started from Ghostty passed for Ghostty; and a handful of
+cursor and wrapping rules in the screen model.
+
+**Where it stops.** Notifications through the terminal (OSC 777) only show in Ghostty; in
 another terminal, a session's long command only notifies when nobody is attached. If
 `ps` is unavailable the inherited variable is still trusted.
 
@@ -217,8 +232,8 @@ could only make equal sizes. The fix had to stay light.
 **The problem.** Ghostty's AppleScript can list a tab's panes, split, close, focus and
 run actions, but it reports nothing about where a pane is or how big it is, and has no
 command to set a split's ratio. Its only sizing command is `resize_split:<dir>,<px>`,
-which moves "the nearest divider" in that direction, and which divider that is depends on
-how Ghostty nested its splits internally.
+which moves "the nearest divider" in that direction, by an amount in points, and which
+divider that is depends on how Ghostty nested its splits internally.
 
 **Considered and dropped.**
 - Keeping our own record of every layout MyZMX builds. It goes stale the moment someone
@@ -229,31 +244,38 @@ how Ghostty nested its splits internally.
 - Equal splits only. The owner asked for free sizes.
 
 **What was built.**
-- *Reading the tab* (`layout.read`). Sizes come from each pane's tty (TIOCGWINSZ, the
+- *Reading the tab* (`readTab`). Sizes come from each pane's tty (TIOCGWINSZ, the
   same question any program in the pane asks). Who sits next to whom comes from Ghostty
   itself: each pane is focused and told `goto_split:left` and `goto_split:up`, and the
   tab's `focused terminal` says which pane got the focus. Sizes and neighbours give each
   pane's rectangle; rectangles that no pane straddles give the rows and columns, so the
   tree is rebuilt with real ratios. The focus goes back where it was. All of it is one
   AppleScript run.
-- *Free sizes* (`layout.settle`). After the structure is in place, each divider that is
-  off is moved with `resize_split`, then every pane is measured again to see which divider
-  actually moved and which way. That is remembered for the pane, and it goes on until all
-  dividers are within a cell of where the picture puts them. It does not need to know
-  Ghostty's nesting, and does not depend on the direction convention of `resize_split`.
-- *Applying* (`layout.apply`). The arranger records what was done to the picture (splits
+- *Free sizes* (`plan`, `settle`). MyZMX keeps a copy of Ghostty's own split
+  tree for the length of the apply, works out there how far every divider has to go, and
+  sends all moves together with the structure. Then it measures once; if something is off
+  (the window is on another screen, a row was nested unusually) it corrects, twice at most.
+- *Applying* (`applyLayout`). The arranger records what was done to the picture (splits
   and closes) and replays exactly that in one AppleScript run, which a fixed script
-  (`BRIDGE`) takes as a list of steps. Splitting a pane in the picture and in Ghostty give
-  the same shape, so the replay is exact; sizes are then settled as above.
+  (`bridge.applescript`) takes as a list of steps. Splitting a pane in the picture and in Ghostty give
+  the same shape, so the replay is exact.
 - *What each pane shows.* New panes start with what was dropped on them (a session, the
   dashboard, a plain shell). Existing panes that run MyZMX are told through a named pipe
-  per tty (`ctl.py`) and switch by themselves; a pane at a shell prompt (checked with
+  per tty (`ghostty.go`) and switch by themselves; a pane at a shell prompt (checked with
   `ps`) gets the command typed in; a pane busy with something else is left alone and the
   arranger says so.
-- *The screen* (`arrange.py`). Layout thumbnails along the top, what-to-show on the left,
+- *The screen* (`arrange.go`). Layout thumbnails along the top, what-to-show on the left,
   the tab as flat tiles in the middle. Drag a gap to resize (the ratio shows while you
   drag), right-click a pane to split, choose or close, drag from the left onto a pane.
   `⏎` applies here, `t` builds it in a new tab, `Esc` changes nothing.
+
+**Reported later: the panes shook up and down before they settled.** The first version moved
+one divider, measured, and moved again until it was right, one AppleScript run per move. It
+took `resize_split`'s amount for pixels; it is points, so on a Retina screen every move went
+twice as far as needed, came back twice as far, and only stopped when the retries ran out
+(16 moves in 3.6 s for "main + three" in the simulation). Now each divider moves once, in the
+same run that makes the panes (2 moves, 0.4 s), and the screen changes twice: the new panes,
+then their sizes.
 
 **What it achieves.** The arranger opens on the tab as it really is, whoever made the
 splits and however, at their real sizes. Any arrangement Ghostty can hold can be made,
@@ -267,47 +289,19 @@ fresh each time.
   column whose two halves are both split side by side.
 - A zoomed split is read as it shows; closing a pane that runs a program may bring up
   Ghostty's own confirmation.
-- Tested against a simulated Ghostty (a fake `osascript` holding a split tree), including
-  a `resize_split` with the opposite direction convention, but not yet in the real
-  Ghostty; `t` (new tab) has not been run even in the simulation.
+- In a tidy grid, one divider moves by 4 points and back while the tab is read: that is the
+  only way to tell rows of columns from columns of rows.
+- Ghostty keeps each side of a split at a tenth or more, so the arranger does too.
+- Tested against a simulation of Ghostty's split code (`tests/`), `t` included; how it looks
+  in the real Ghostty is for the owner to judge.
 
-### Other Macs: added in the dashboard (December 2026)
+### Other computers: added in the dashboard (December 2026)
 
-**Asked for.** Using the office Mac Studio without writing `~/.config/zmx-ui/hosts` by
-hand.
-
-**Considered and dropped.** Automatic discovery: every Mac with MyZMX announcing itself
-over Bonjour (`dns-sd`, a launchd job from `install.sh`, matched by a hash of the user
-name), found and remembered by the dashboard. It was built as far as a working prototype
-and then turned down by the owner: "not broadcast discovery; just let me configure the
-host in the GUI." It is not in the code.
-
-**What was built.** `+  add a Mac` under the dashboard's list (or `m`, or the right-click
-menu):
-
-1. Type an address (`mac-studio.local`, `user@10.0.1.5`, or an ssh alias; aliases from
-   `~/.ssh/config` are offered as a list).
-2. MyZMX connects to check it, accepting the Mac's host key on this first visit only, and
-   asks the Mac its name and whether zmx is installed there.
-3. If the Mac wants a password, it offers to sign in once: the dashboard steps aside,
-   `ssh-copy-id` puts this Mac's key there (making one first if there is none) and asks for
-   the password in the terminal like any ssh login. From then on no password is needed.
-4. A short name is suggested from the Mac's own name ("Stan's Mac Studio" becomes
-   `mac-studio`) and can be changed. The Mac appears with its sessions straight away.
-
-A Mac's right-click menu signs in again, renames, copies the address or removes it. When
-a Mac can't be reached, its header says why in words (wants a password, Remote Login is
-off, asleep or not on this network, unknown address) and offers `sign in` where that is
-the fix. The hosts file stays as the store and can still be edited by hand.
-
-**What it achieves.** Adding the Studio is an address, maybe a password once, and a
-name, all without leaving the dashboard. Everything else about other Macs (preview,
-notes, tabs, splits, `zmx a --host`, `zmx ls -a`) works as before.
-
-**Where it stops.** The other Mac needs Remote Login turned on and MyZMX installed
-(`./install.sh`); MyZMX can't do either for you. Away from the office network the address
-must still reach it (VPN). Tested with a fake ssh and ssh-copy-id, not yet against the
-real Studio.
+**Asked for.** Using the office Mac without writing `~/.config/zmx-ui/hosts` by hand.
+**Turned down:** discovery over Bonjour ("just let me configure the host in the GUI").
+**Built:** `+ add a computer`, an address and a name; aliases from `~/.ssh/config` are offered. When
+ssh wants a password or a new host's key confirmed, MyZMX steps aside and lets it ask. A computer
+that can't be reached says why, in words.
 
 ### Talking to another pane: a named pipe per tty
 
@@ -320,13 +314,9 @@ are removed when MyZMX exits.
 
 ## How it is built, in one paragraph
 
-MyZMX sits between Ghostty and `zmx attach` the way tmux sits between a terminal and a
-shell: it runs `zmx attach` in a pty one row shorter than the window, keeps a model of
-its screen (`vt.py`), and draws it under its own bar. Status is recorded by zsh hooks as
-zmx labels, so it needs no files and works the same on another Mac over ssh. Ghostty's
-windows, tabs and splits are driven through its AppleScript dictionary; the pane arranger
-reads a tab's layout from tty sizes and focus moves, and sets sizes by measuring. Details are in
-`AGENTS.md`.
+MyZMX sits between the terminal and `zmx attach`: it runs that in a pty a little shorter than the
+window, keeps a model of its screen, and draws it under its own bar. Status is recorded by zsh
+hooks as zmx labels, so it needs no files and works the same over ssh. Details are in `AGENTS.md`.
 
 ## References
 
@@ -362,4 +352,4 @@ What MyZMX takes from other tools, and what it leaves.
   `.zmx`, so `zmx up` brings the panes back too.
 - **Command segments (OSC 133).** Copy only the last command's output, jump between
   prompts, mark failed commands in the scrollback.
-- **A watcher for other Macs** that notifies even when the dashboard is closed.
+- **A watcher for other computers** that notifies even when the dashboard is closed.

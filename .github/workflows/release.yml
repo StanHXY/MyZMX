@@ -1,0 +1,51 @@
+# Push a tag like v1.0.0: the tests run, and the binaries install.sh downloads are built and
+# released, with that version's part of CHANGELOG.md as the notes.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - run: sudo apt-get update -q && sudo apt-get install -yq zsh
+      - run: go vet ./... && GOOS=darwin go vet ./...
+      - run: go test ./... || go test ./...      # they drive a real terminal; a busy runner can be slow
+  mac: # tells, but doesn't hold up a release
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - run: go test ./...
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - name: build
+        run: |
+          export CGO_ENABLED=0
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-s -w" -o dist/agent-linux-$arch ./cmd/agent
+          done
+          for os in darwin linux; do for arch in amd64 arm64; do
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o dist/myzmx ./cmd/myzmx
+            f=myzmx-$os-$arch.tar.gz
+            tar czf $f -C dist myzmx agent-linux-amd64 agent-linux-arm64
+            sha256sum $f > $f.sha256
+          done; done
+      - name: release
+        run: |
+          awk -v v="## $GITHUB_REF_NAME" '$0==v{on=1;next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "MyZMX $GITHUB_REF_NAME" --notes-file notes.md myzmx-*.tar.gz*
+        env:
+          GH_TOKEN: ${{ github.token }}

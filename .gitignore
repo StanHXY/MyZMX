@@ -1,2 +1,4 @@
+/bin/
+/.new.*
+/dist/
 .DS_Store
-__pycache__/

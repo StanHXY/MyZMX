@@ -71,6 +71,11 @@ The owner's words, from looking at real screens, newest last where they changed:
   from another computer has that computer's name in front, since it no longer stands under it.
 - **Renaming never breaks anything**: the old name goes on working, and "copy id" copies the id, which
   outlives any name.
+- **The preview is never scaled and never resizes the session**: others may be looking at it. What
+  doesn't fit is cut, the empty left margin first. Output is shown from its end, a screen laid out
+  in the middle from its top.
+- **The edge between list and preview can be dragged**, and lights up under the mouse; nothing marks
+  it otherwise.
 - **The preview shows only while a session is pointed at** (or picked with the keys).
 - **No decorative icons, no pills, no boxes.** Glyphs carry meaning or don't appear.
 - **Exact alignment** by display width, checked by rendering at the terminal's real line height.
@@ -144,7 +149,7 @@ than that, groups are further apart.
 
 | Where | Mouse | Keys |
 |---|---|---|
-| Dashboard | hover selects, click opens, wheel moves, right-click menu (a session, a Mac's name, elsewhere), footer keys are buttons, `⧉` copies the ID, `+ add a computer` | `⏎` `/` `e` `t` `s` `p` `f` `n` `m` `x` `X` `q` |
+| Dashboard | hover selects, click opens, dragging the edge resizes the list, wheel moves, right-click menu (a session, a Mac's name, elsewhere), footer keys are buttons, `⧉` copies the ID, `+ add a computer` | `⏎` `/` `e` `t` `s` `p` `f` `n` `m` `x` `X` `q` |
 | Pane arranger | click a layout, drag a gap, drag a session onto a pane, right-click a pane | arrows, `r` `d` split, `x` close, `=` equal, `1`–`8` layouts, `⏎` apply, `t` new tab, `Esc` |
 | Session | wheel scrolls MyZMX's own scrollback, drag selects and copies, the bar's buttons, right-click menu | everything goes to the program; `Ctrl+\` detaches |
 | Scrolled back | wheel | `q`/`Esc` back, `/` find, `n`/`N` next match, `g`/`G` |

@@ -77,7 +77,7 @@ Now you know enough to use it. The rest of this page shows what else is there.
 <img src="docs/dashboard.png" alt="The dashboard: sessions on this Mac and on another one, with a live preview of the selected session" width="100%">
 
 Your sessions are on the left, grouped by computer. Point at one and its screen shows on the
-right, live. Click to open it.
+right, live. Click to open it. Drag the edge between the two to give either more room.
 
 | | |
 |---|---|

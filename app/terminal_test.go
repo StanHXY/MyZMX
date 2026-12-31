@@ -1000,3 +1000,79 @@ func TestNamesOnTheCommandLine(t *testing.T) {
 		t.Error(x.sessions())
 	}
 }
+
+// ---------------------------------------------------------------- the list's width
+
+func TestListWidth(t *testing.T) {
+	c := conf{sessions: three(), rows: 30, cols: 120}
+	x := dash(t, c)
+	edge := func() int { // where the rule under the list ends
+		for _, l := range strings.Split(x.text(), "\n") {
+			if strings.HasPrefix(l, "──") {
+				return strings.Count(l, "─")
+			}
+		}
+		return 0
+	}
+	mouse := func(b, col int, end string) {
+		x.send(fmt.Sprintf("\x1b[<%d;%d;12%s", b, col+1, end))
+		x.wait(120)
+	}
+	if edge() != 48 {
+		t.Fatal(edge())
+	}
+	saved := func() string {
+		b, _ := os.ReadFile(x.dir + "/list-width")
+		return strings.TrimSpace(string(b))
+	}
+	mouse(35, 48, "M") // on it: it lights up
+	x.see("▏")
+	mouse(0, 48, "M")
+	mouse(0, 48, "m") // a click alone changes nothing
+	if edge() != 48 || saved() != "" {
+		t.Error(edge(), saved())
+	}
+	mouse(0, 48, "M")
+	mouse(32, 40, "M")
+	mouse(32, 30, "M")
+	if edge() != 30 {
+		t.Error("it doesn't follow: ", edge())
+	}
+	mouse(32, 3, "M") // no further than is of use
+	if edge() != 24 {
+		t.Error(edge())
+	}
+	mouse(32, 32, "M")
+	mouse(0, 32, "m")
+	mouse(35, 60, "M") // let go
+	x.not("▏")
+	if edge() != 32 || saved() != "32" {
+		t.Error(edge(), saved())
+	}
+	mouse(0, 10, "M") // a click elsewhere is a click: the session under it opens
+	x.see("‹ sessions")
+	x.send("\x1c")
+	x.see("notes")
+	x.wait(300)
+	if edge() != 32 { // remembered
+		t.Error(edge())
+	}
+}
+
+func TestShotFits(t *testing.T) {
+	wide := strings.Repeat(" ", 20) + "TITLE" + strings.Repeat(".", 50) + "END"
+	app := "\n\n" + wide + strings.Repeat("\n"+strings.Repeat(" ", 20)+"row", 9) + "\n" + strings.Repeat(" ", 20) + "keys"
+	plain := func(ls []string) string {
+		return regexp.MustCompile("\x1b[^m]*m").ReplaceAllString(strings.Join(ls, "\n"), "")
+	}
+	got := strings.Split(plain(shotLines(app, 60, 6)), "\n")
+	if len(got) != 6 || !strings.HasPrefix(got[0], "  TITLE") || !strings.HasSuffix(got[0], "END") { // 78 wide: 18 of the margin goes
+		t.Errorf("%q", got)
+	}
+	if got := plain(shotLines(app, 100, 40)); !strings.HasPrefix(got, "\n\n"+wide) || !strings.HasSuffix(got, "keys") {
+		t.Errorf("it fits, and was changed: %q", got)
+	}
+	if got := plain(shotLines("a\nb\n"+strings.Repeat("x", 90)+"\nlast", 60, 2)); got != strings.Repeat("x", 60)+"\nlast" {
+		t.Errorf("output: %q", got)
+	}
+}

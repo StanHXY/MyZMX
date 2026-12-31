@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,6 +34,9 @@ type dashboard struct {
 	away       time.Time // since when the mouse is elsewhere
 	wasFocused bool
 	at         *mouse // where the click being handled was
+	width      int    // of the list, once the user chose one
+	edge       bool   // the mouse is on the edge between the list and the preview
+	resizing   bool   // and drags it
 }
 
 type snap struct {
@@ -61,7 +65,7 @@ type outcome struct {
 func newDashboard(sc *screen, want, note string, orders chan order) *dashboard {
 	d := &dashboard{page: page{screen: sc}, machines: loadMachines(), snaps: map[*Machine]*snap{}, kinds: map[string]kind{},
 		closed: make(chan bool), wake: map[*Machine]chan bool{}, look: make(chan bool, 1), want: want,
-		inside: os.Getenv("ZMX_SESSION"), orders: orders}
+		inside: os.Getenv("ZMX_SESSION"), orders: orders, width: savedWidth()}
 	if note != "" {
 		d.flash(note)
 	}
@@ -255,7 +259,7 @@ func (d *dashboard) tick() {
 	}
 	d.wasFocused = d.focused
 	if !d.focused {
-		d.peek, d.away = false, time.Time{}
+		d.peek, d.away, d.edge = false, time.Time{}, false
 	}
 }
 
@@ -381,6 +385,15 @@ func (d *dashboard) draw(f *frame) {
 			d.preview(f, lw+margin, f.w-lw-2*margin, bottom)
 		}
 		d.list(f, topRows+1, bottom, lw)
+		if split && (d.edge || d.resizing) && d.menu == nil {
+			back := ""
+			if d.peek {
+				back = panel.b
+			}
+			for y := topRows; y < bottom; y++ {
+				f.put(y, lw, back+blue.f, "▏")
+			}
+		}
 	}
 	d.footer(f, keys, time.Now().Format("15:04"))
 }
@@ -406,12 +419,57 @@ func (d *dashboard) top(f *frame) {
 	}
 }
 
+// The list is as wide as the user dragged it, or else a part of the window that suits it. Both
+// it and the preview keep enough to be of use; in a window too narrow for that there is no
+// preview.
+const leastList, leastPreview = 24, 40
+
 func (d *dashboard) columns(w int) (list int, split bool) {
 	lw := max(38, min(58, w*2/5))
-	if w-lw < 40 { // too narrow for a useful preview
+	if d.width > 0 {
+		lw = max(leastList, min(d.width, w-leastPreview))
+	}
+	if w-lw < leastPreview {
 		return w, false
 	}
 	return lw, true
+}
+
+// widthFile remembers the list's width, next to the list of computers.
+func widthFile() string { return filepath.Join(filepath.Dir(hostsFile()), "list-width") }
+
+func savedWidth() int {
+	b, _ := os.ReadFile(widthFile())
+	return atoi(strings.TrimSpace(string(b)))
+}
+
+func saveWidth(n int) error {
+	os.MkdirAll(filepath.Dir(widthFile()), 0o755)
+	return os.WriteFile(widthFile(), []byte(itoa(n)+"\n"), 0o644)
+}
+
+// resize drags the edge between the list and the preview. It says whether the mouse was at that.
+func (d *dashboard) resize(m *mouse) bool {
+	lw, split := d.columns(d.f.w)
+	if d.resizing {
+		if m.press && m.motion() && m.button() == 0 {
+			d.width = max(leastList, min(m.x, d.f.w-leastPreview))
+			return true
+		}
+		d.resizing = false // let go
+		if d.width > 0 {   // it moved, now or before
+			if err := saveWidth(d.width); err != nil {
+				d.flash("this width won't be remembered: " + err.Error())
+			}
+		}
+		return true
+	}
+	d.edge = split && (m.x == lw || m.x == lw-1) && m.y >= topRows && m.y < d.f.h-1
+	if d.edge && m.press && !m.motion() && m.button() == 0 {
+		d.resizing = true
+		return true
+	}
+	return false
 }
 
 // list: a section per machine, its name and a rule over its sessions; one row each, and a rule
@@ -603,7 +661,7 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 	f.put(y+1, left, b+underOn.f, rep("▁", f.w-left))
 	first := y + 3
 	k, cmd, _, _ := s.status()
-	copyID, up := "⧉ copy id", "up "+s.uptime()
+	copyID, up := "⧉  copy id", "up "+s.uptime()
 	c := faint
 	if d.hover.do == "c" {
 		c = bright
@@ -646,7 +704,9 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 	}
 }
 
-// shotLines is the end of a session's screen, in its own colours.
+// shotLines is what fits of a session's screen, in its own colours: the last lines, which are
+// the news. A program that lays its screen out in the middle leaves room on the left: that
+// goes first when it is too wide, and when it is too high, it is shown from its top.
 func shotLines(t string, w, h int) (out []string) {
 	src := strings.Split(strings.TrimRight(strings.ReplaceAll(t, "\r\n", "\n"), "\n "), "\n")
 	if len(src) > 400 {
@@ -666,14 +726,30 @@ func shotLines(t string, w, h int) (out []string) {
 	for last > 0 && blank(m.G.Rows[last-1]) {
 		last--
 	}
-	for _, r := range m.G.Rows[max(0, last-h):last] {
+	empty := vt.Cell{R: ' '}
+	rows, left, right := m.G.Rows[:last], m.Cols, 0
+	for _, r := range rows {
+		for x, c := range r {
+			if c != empty {
+				left, right = min(left, x), max(right, x+1)
+			}
+		}
+	}
+	skip := min(left, max(0, right-w))
+	if left >= 8 {
+		for len(rows) > h && blank(rows[0]) {
+			rows = rows[1:]
+		}
+		rows = rows[:min(h, len(rows))]
+	}
+	for _, r := range rows[max(0, len(rows)-h):] {
 		var b strings.Builder
 		st, used := int32(-1), 0
 		end := len(r)
-		for end > 0 && r[end-1] == (vt.Cell{R: ' '}) {
+		for end > skip && r[end-1] == empty {
 			end--
 		}
-		for _, c := range r[:end] {
+		for _, c := range r[skip:end] {
 			if c.R == 0 {
 				continue
 			}
@@ -978,6 +1054,10 @@ func (d *dashboard) mouse(m *mouse, on action, hit bool) {
 	if w := m.wheel(); w != 0 {
 		d.pick(d.index() + w)
 		d.lookAt()
+		return
+	}
+	if d.resize(m) {
+		d.away = time.Time{}
 		return
 	}
 	lw, _ := d.columns(d.f.w)

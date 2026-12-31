@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.2.0
+
+- **Drag the edge between the list and the preview** to make the list narrower or wider. The width is
+  remembered.
+- The preview shows more of programs that lay their screen out in the middle: the empty room on
+  their left goes first, and if one is too high, it is shown from its top.
+- The copy icon no longer touches the words after it in Ghostty.
+
 ## v1.1.1
 
 - `install.sh` always downloads the finished program and never builds it, with or without Go. It

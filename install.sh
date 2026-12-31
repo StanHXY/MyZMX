@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ZMX_VERSION="${ZMX_VERSION:-1.0.2}"
-MYZMX_VERSION="${MYZMX_VERSION:-v1.1.1}"        # the tag this is released under
+MYZMX_VERSION="${MYZMX_VERSION:-v1.2.0}"        # the tag this is released under
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
 REAL="$HOME/.local/share/myzmx/bin/zmx"      # the official zmx; `zmx` on the PATH is a link to MyZMX

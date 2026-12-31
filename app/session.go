@@ -1026,7 +1026,7 @@ func (h *host) bar(f *frame) {
 			f.put(0, x, c.f, label)
 			f.hot(0, x-margin, x+width(label)+margin, act)
 		}
-		back, id := "‹ sessions", "⧉ copy id"
+		back, id := "‹ sessions", "⧉  copy id"
 		left, right := margin+width(back)+gap, w-margin-width(id)-gap
 		if right-left < spansWidth(name)+4 { // the name before the buttons
 			id, right = "", w-margin

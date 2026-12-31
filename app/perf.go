@@ -134,7 +134,7 @@ func costs(a, b *sample, ss []*Session) (rows []costRow, all use) {
 		if q := b.procs[p.ppid]; !isZmx(p) && q != nil && isZmx(q) { // the pid is the shell's
 			p = q
 		}
-		r := costRow{name: s.Name, inside: &use{}}
+		r := costRow{name: s.title(), inside: &use{}}
 		if isZmx(p) && !seen[p.pid] {
 			seen[p.pid] = true
 			r.zmx = of(p)

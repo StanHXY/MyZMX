@@ -200,6 +200,8 @@ func (p *page) type_(k string, typed bool) {
 	case k == "bs" && q.text != "":
 		r := []rune(q.text)
 		q.text = string(r[:len(r)-1])
+	case k == "clear":
+		q.text = ""
 	case k == "enter":
 		p.prompt = nil
 		if q.enter != nil {

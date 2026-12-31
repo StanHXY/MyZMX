@@ -5,7 +5,8 @@ description: Read, run and manage the user's persistent terminal sessions (zmx, 
 
 # zmx sessions
 
-A session is a terminal that keeps running with nobody attached. Its ID is its name. The user
+A session is a terminal that keeps running with nobody attached. Its ID is the name it was made
+with. The user can rename it; both names work in every command, and the ID never changes. The user
 watches the same sessions in a dashboard, so a session is a place you share: what you type
 there, they see, and what they left there is theirs.
 
@@ -20,9 +21,9 @@ Begin with what is there:
 
     myzmx ls --json -a
 
-One entry per session on every computer the user added: `computer`, `name`, `state` (running,
+One entry per session on every computer the user added: `computer`, `name`, `id`, `state` (running,
 done, failed, idle, unreachable), `command`, `exit`, `seconds` (running for, or since it
-ended), `folder`, `note`, `viewers` (windows showing it now). Without `-a`, only this computer.
+ended), `folder`, `note`, `pinned` (kept on top by the user), `viewers` (windows showing it now). Without `-a`, only this computer.
 
     myzmx read build            # the last 200 lines it printed; -n 50 for fewer
     myzmx read --screen vim     # only what is on its screen, for full-screen programs

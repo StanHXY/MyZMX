@@ -239,7 +239,8 @@ var (
 	keyNames = map[string]string{"\x1b[A": "up", "\x1bOA": "up", "\x1b[B": "down", "\x1bOB": "down",
 		"\x1b[C": "right", "\x1bOC": "right", "\x1b[D": "left", "\x1bOD": "left", "\x1b[5~": "pgup",
 		"\x1b[6~": "pgdn", "\x1b[I": "focus", "\x1b[O": "blur", "\r": "enter", "\n": "enter",
-		"\x7f": "bs", "\x08": "bs", "\x1b": "esc", "\x03": "esc", "\x1c": "quit", osc("leave"): "quit"}
+		"\x7f": "bs", "\x08": "bs", "\x15": "clear", // Ctrl+U, and Cmd+Backspace in Ghostty
+		"\x1b": "esc", "\x03": "esc", "\x1c": "quit", osc("leave"): "quit"}
 )
 
 // uncut splits off a sequence, or a character, that the read stopped in the middle of.

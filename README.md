@@ -91,10 +91,19 @@ keep looking.
 
 ### Right-click for everything else
 
-<img src="docs/menu.png" alt="Right-clicking a session: open, open in a tab or split, edit its note, copy its id, screen or output, kill" width="100%">
+<img src="docs/menu.png" alt="Right-clicking a session: open, open in a tab or split, rename, edit its note, pin, copy its id, screen or output, kill" width="100%">
 
 Open it in a new tab or split, copy its screen or all its output, or end it. Give it a **note**
 and the note stands in place of the command, so you see "frontend" and not `npm run dev`.
+
+**Rename** it whenever you like. What runs in it isn't touched, and the old name goes on working, so
+an agent that knows it by that one still finds it.
+
+### Pin the ones you care about
+
+<img src="docs/pin.png" alt="Pinned sessions from two computers in a group of their own on top of the list" width="100%">
+
+Press `P`, or choose **pin** in the menu. Pinned sessions stay on top, whichever computer they are on.
 
 ### Find one among many
 
@@ -117,7 +126,7 @@ here, red for the tests that failed.
 | Scroll back | wheel or trackpad; start typing to return |
 | Copy | drag over the text; it is copied when you let go |
 | See its command, folder and times | point at its name |
-| Find, paste, add a note, split | right-click |
+| Find, paste, rename, add a note, pin, split | right-click |
 
 vim, htop and other programs that use the mouse still get it.
 
@@ -203,6 +212,8 @@ Press `?` on any screen. The keys along the bottom are buttons too.
 | `zmx a <name>` | start a session, or step back into it |
 | `zmx a --host <computer> <name>` | the same, on another computer |
 | `zmx ls` / `zmx ls -a` | list this Mac's sessions / every computer's |
+| `zmx rename <name> <new name>` | rename it; the old name goes on working |
+| `zmx pin <name>` / `zmx unpin <name>` | keep it on top of the dashboard, or not |
 | `zmx note <name> <text>` | give it a note (`.` is the session you are in) |
 | `zmx k <name>` / `zmx ka` | end a session / all of them |
 | `zmx up` / `zmx down` | start / end the sessions in `.zmx` |
@@ -243,6 +254,11 @@ dashboard opening by itself need Ghostty.
 
 No. They end when the computer they run on shuts down or restarts; sleep only pauses them. For
 work that must go on, run it on a computer that stays awake and add that one to your dashboard.
+
+#### Does a new name or a pin last?
+
+As long as the session does, like its note. They belong to the session, so every computer that shows
+it shows them too.
 
 #### How is this different from plain `ssh server` in a session?
 

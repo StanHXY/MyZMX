@@ -323,7 +323,17 @@ func (a *arranger) name(o *order) string {
 	case o.Show != "session":
 		return o.Show
 	case a.many && o.Machine != localName:
-		return o.Name + " on " + o.Machine
+		return a.called(o) + " on " + o.Machine
+	}
+	return a.called(o)
+}
+
+// called is what people call the session of an order, which has its id.
+func (a *arranger) called(o *order) string {
+	for _, s := range a.sessions {
+		if s.M.Name == o.Machine && s.Name == o.Name {
+			return s.title()
+		}
 	}
 	return o.Name
 }
@@ -433,7 +443,7 @@ func (a *arranger) column(f *frame, top, bottom int) {
 
 func (a *arranger) short(o order) string {
 	if o.Show == "session" {
-		return o.Name
+		return a.called(&o)
 	}
 	return o.Show
 }

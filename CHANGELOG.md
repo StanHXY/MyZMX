@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.0
+
+- **Rename a session**: `R`, its right-click menu, or `zmx rename build compile`. What runs in it
+  isn't touched, and the old name goes on working.
+- **Pin sessions** to the top of the dashboard, from any computer: `P`, the menu, or `zmx pin api`.
+- `Cmd + Backspace` (`Ctrl + U`) empties what you are typing.
+
 ## v1.0.1
 
 A calmer preview. Its title no longer has a background of its own: a rule parts it from the

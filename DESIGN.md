@@ -67,6 +67,10 @@ The owner's words, from looking at real screens, newest last where they changed:
   group, one rule runs under both, and the screen starts beside the first session.
 - **A title is centred between the lines around it**: a row of air on both sides.
 - **The preview's title is quieter than the screen under it**; only the state keeps its colour.
+- **Pinned sessions are a group of their own on top**, from every computer, and not listed twice. One
+  from another computer has that computer's name in front, since it no longer stands under it.
+- **Renaming never breaks anything**: the old name goes on working, and "copy id" copies the id, which
+  outlives any name.
 - **The preview shows only while a session is pointed at** (or picked with the keys).
 - **No decorative icons, no pills, no boxes.** Glyphs carry meaning or don't appear.
 - **Exact alignment** by display width, checked by rendering at the terminal's real line height.

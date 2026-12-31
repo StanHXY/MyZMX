@@ -13,7 +13,7 @@ Go, standard library only, plus one zsh file. `README.md` says what the user see
 | Folder | Holds |
 |---|---|
 | `cmd/myzmx`, `cmd/agent` | the program; the session keeper on its own, for Linux servers |
-| `app/` | everything on the screen and what it knows: `app.go` (views taking turns, commands), `dashboard.go`, `session.go`, `arrange.go`, `perf.go`, `page.go` (what pages share), `machines.go` (this and other computers, ssh), `data.go` (sessions and their status), `layout.go` + `ghostty.go` + `bridge.applescript` (Ghostty), `link.go` (one MyZMX inside another), `look.go`, `top.go`, `menu.go`, `help.go`, `commands.go` |
+| `app/` | everything on the screen and what it knows: `app.go` (views taking turns, commands), `dashboard.go`, `session.go`, `arrange.go`, `perf.go`, `page.go` (what pages share), `machines.go` (this and other computers, ssh), `data.go` (sessions and their status), `names.go` (renaming, pins), `layout.go` + `ghostty.go` + `bridge.applescript` (Ghostty), `link.go` (one MyZMX inside another), `look.go`, `top.go`, `menu.go`, `help.go`, `commands.go` |
 | `vt/` | the model of a terminal's screen |
 | `sys/` | terminals and ptys, per system |
 | `agent/` | our own session keeper |
@@ -49,10 +49,14 @@ open a new terminal window afterwards.
 
 - **Status lives in zmx labels.** `shell/zmx.zsh` sets `zmxui_st=run zmxui_t=<epoch>
   zmxui_c=<b64 command>` before a command and `zmxui_st=done zmxui_x=<exit> zmxui_t
-  zmxui_d=<seconds>` after it; notes are `zmxui_n`. Values may only use `[A-Za-z0-9._-]`, hence
+  zmxui_d=<seconds>` after it; notes are `zmxui_n`, a new name `zmxui_a`, a pin `zmxui_p`. Values may only use `[A-Za-z0-9._-]`, hence
   URL-safe base64. `cmd` and `status` are zmx's own fields. Our agent sets the same labels by
   watching which process group is in front, without exit codes. `Session.status` reads them,
   against that computer's clock.
+- **Names** (`names.go`). `Session.Name` is zmx's id and what is passed around; `title()` is what is
+  shown. What a user or an agent types goes through `called` or `idFor`: a shown name first, then an
+  id. `nameFree` keeps every name leading to one session. `zmx <command> <name>` for zmx itself gets
+  the id (`withIDs`).
 - **Text from elsewhere is only text.** Notes, commands, names and folders go through
   `printable`; screens through `vt`. Neither can move the cursor or reach the terminal.
 - **Machines.** `~/.config/zmx-ui/hosts` (`ZMXUI_HOSTS`), written by the dashboard. One ssh round
@@ -115,7 +119,7 @@ can't show: the real Ghostty, the real zmx on macOS, and how it looks. Ask the u
 - Ghostty 1.4 on macOS; theme Abernathy, background `#111416`, opacity 0.85, font size 20.
   Cells with an explicit background are drawn opaque. OSC 52 clipboard writes are allowed
   by default.
-- A session's ID is its name; there is no other identifier.
+- A session's ID is the name it was made with; zmx has no rename.
 - zmx labels: `zmx set <name|.> k=v ...` (`k=` removes), `zmx get <name>`, `zmx clear`;
   in memory, gone with the session. Values `[A-Za-z0-9._-]` only.
 - `zmx ls` also lists sessions it can't reach, as `name=<n> err=<why> status=unreachable`;

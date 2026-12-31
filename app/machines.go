@@ -251,13 +251,17 @@ func (m *Machine) sessions() (found []*Session, raw string, err error) {
 	return found, "", nil
 }
 
+// keepers are what serves sessions on this computer: zmx, and our agent if it has any.
+func (m *Machine) keepers() []string {
+	if old, _ := os.ReadDir(agent.Dir()); len(zmx) == 1 && len(old) > 0 {
+		return []string{"", "agent"}
+	}
+	return []string{""}
+}
+
 func (m *Machine) localSnapshot() (string, string, error) {
 	var b strings.Builder
-	bins := []string{""}
-	if old, _ := os.ReadDir(agent.Dir()); len(zmx) == 1 && len(old) > 0 {
-		bins = append(bins, "agent")
-	}
-	for _, bin := range bins {
+	for _, bin := range m.keepers() {
 		m.keeperSnapshot(&b, bin)
 	}
 	return b.String(), "", nil
@@ -325,7 +329,7 @@ func (m *Machine) kill(ss []*Session) (failed []string) {
 			_, errs, err = m.zmx(s.Bin, 8*time.Second, "kill", s.Name, "--force")
 		}
 		if err != nil {
-			failed = append(failed, s.Name+": "+firstLine(errs, "failed"))
+			failed = append(failed, s.title()+": "+firstLine(errs, "failed"))
 		}
 	}
 	for _, s := range ss { // the one we are in goes last, so the others still go
@@ -339,14 +343,6 @@ func (m *Machine) kill(ss []*Session) (failed []string) {
 		do(s)
 	}
 	return failed
-}
-
-func (m *Machine) setNote(s *Session, note string) error {
-	_, errs, err := m.zmx(s.Bin, 5*time.Second, "set", s.Name, "zmxui_n="+b64(strings.TrimSpace(note)))
-	if err != nil {
-		return errors.New(firstLine(errs, "zmx set failed"))
-	}
-	return nil
 }
 
 // history is a session's screen in colour, or everything it printed as plain text.

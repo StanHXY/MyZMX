@@ -792,3 +792,182 @@ func TestForAgents(t *testing.T) {
 	want("", 0, "kill", "job")
 	want("[]", 0, "ls", "--json")
 }
+
+// ---------------------------------------------------------------- names and pins
+
+func (t *terminal) label(where, session, label string) string {
+	b, _ := os.ReadFile(t.dir + where + "/sessions.json")
+	m := map[string]struct {
+		Labels map[string]string `json:"labels"`
+	}{}
+	json.Unmarshal(b, &m)
+	if _, ok := m[session]; !ok {
+		return "no " + session
+	}
+	return m[session].Labels["zmxui_"+label]
+}
+
+const erase = "\x7f\x7f\x7f\x7f\x15"
+
+func TestRename(t *testing.T) {
+	x := dash(t, conf{sessions: three()})
+	x.see("notes")
+	x.send("R" + erase + "web\r") // taken
+	x.see("there is a web already")
+	x.send("R" + erase + "compile\r")
+	x.see("compile")
+	x.wait(300)
+	if x.not("build"); x.label("", "build", "a") != "compile" {
+		t.Error("the session itself was touched, or not named")
+	}
+	x.send("n")
+	x.see("a name: letters")
+	x.send("build\r") // its id is not free
+	x.see("still leads to it")
+	x.send("c")
+	x.see("copied build, the id of compile")
+	x.send("\r") // open: the bar has the new name
+	x.see("‹ sessions")
+	if !strings.Contains(x.row(0), "compile") || strings.Contains(x.row(0), "build") {
+		t.Error(x.row(0))
+	}
+	x.send("\x1c")
+	x.see("compile keeps running")
+	x.see("notes")
+	x.send("R" + erase + "\r") // nothing: its first name again
+	x.see("build")
+	x.wait(300)
+	x.not("compile  ")
+	if x.label("", "build", "a") != "" {
+		t.Error("still renamed")
+	}
+}
+
+func TestRenameInside(t *testing.T) {
+	c := conf{sessions: three()}
+	c.sessions["build"].(J)["labels"].(J)["zmxui_a"] = "compile"
+	x := open(t, c, program, "attach", "compile") // by its new name: the same session, no other
+	x.see("‹ sessions")
+	x.see("READY")
+	if x.label("", "compile", "a") != "no compile" {
+		t.Fatal("a second session was made")
+	}
+	x.send("\x1b[<2;20;1M")
+	x.see("rename…")
+	x.see("pin")
+	x.send("r")
+	x.see("rename to compile▏")
+	x.send(erase + "maker\r")
+	x.see("it is maker now")
+	x.wait(3200)
+	if !strings.Contains(x.row(0), "maker") {
+		t.Error(x.row(0))
+	}
+	x.send("\x1b[<2;20;1M")
+	x.see("rename…")
+	x.send("P")
+	x.see("pinned to the top")
+	x.wait(500)
+	if x.label("", "build", "p") != "1" || x.label("", "build", "a") != "maker" {
+		t.Error("labels: ", x.label("", "build", "p"), x.label("", "build", "a"))
+	}
+	x.send("\x1c")
+	x.ends()
+	if !strings.Contains(string(x.raw), "zmx a maker") {
+		t.Error("it says how to come back by another name")
+	}
+}
+
+func TestPin(t *testing.T) {
+	x := open(t, far(t, nil), program)
+	x.see("train")
+	x.not("Pinned")
+	order := func(want ...string) {
+		t.Helper()
+		x.wait(400)
+		at := -1
+		for _, w := range want {
+			i := strings.Index(x.text(), w)
+			if i <= at {
+				t.Fatalf("%s isn't after what is before it:\n%s", w, x.text())
+			}
+			at = i
+		}
+	}
+	x.send("/train\r")
+	x.wait(200)
+	x.send("P") // one on the other computer
+	x.see("Pinned")
+	x.send("\x1b")
+	x.see("notes")
+	order("Pinned", "train", "This", "build", "studio\n")
+	x.see("all pinned")
+	if x.label("/far", "train", "p") != "1" {
+		t.Error("the pin isn't on the session")
+	}
+	x.send("P") // it is still the selected one
+	x.wait(600)
+	x.see("train")
+	x.not("Pinned")
+}
+
+func TestRenamedElsewhere(t *testing.T) { // by its new name on another computer, through a cut
+	x := open(t, far(t, map[string]string{"far/sessions.json": `{"train": {"created": "1", "cwd": "/", "labels": {"zmxui_a": "llm"}}}`}),
+		program, "attach", "--host", "studio", "llm")
+	x.see("READY")
+	if x.label("/far", "llm", "a") != "no llm" {
+		t.Fatal("a second session was made there")
+	}
+	if !strings.Contains(x.row(0), "llm") || strings.Contains(x.row(0), "train") {
+		t.Error(x.row(0))
+	}
+	x.cut()
+	x.see("connection lost")
+	os.Remove(x.dir + "/down")
+	x.send("\r")
+	x.wait(4000)
+	x.not("connection lost")
+	if x.label("/far", "llm", "a") != "no llm" || !strings.Contains(x.row(0), "llm") {
+		t.Error("after reconnecting: " + x.row(0))
+	}
+}
+
+func TestNamesOnTheCommandLine(t *testing.T) {
+	x := dash(t, conf{sessions: three()})
+	do := func(args ...string) string {
+		cmd := exec.Command(program, args...)
+		cmd.Env = append(append([]string{}, x.cmd.Env...), "ZMX_SESSION=notes")
+		out, _ := cmd.CombinedOutput()
+		return string(out)
+	}
+	expect := func(want string, args ...string) {
+		t.Helper()
+		if out := do(args...); !strings.Contains(out, want) {
+			t.Errorf("%v: %s", args, out)
+		}
+	}
+	expect("build is now", "rename", "build", "compile")
+	expect("there is a compile already", "rename", "web", "compile")
+	expect("first name", "rename", "web", "build")
+	expect("letters", "rename", "web", "a b")
+	expect("notes is now", "rename", ".", "ideas")
+	expect("pinned", "pin", "compile", "web")
+	expect("unpinned", "unpin", "web")
+	expect("no session called nobody", "pin", "nobody")
+	expect("note saved", "note", "compile", "hello")
+	expect("hello", "note", "build") // the first name, too
+	expect("compile", "ls")
+	expect("# build is called compile now", "zmx", "ls")
+	expect("name=build", "zmx", "ls") // what zmx prints is as zmx prints it
+	expect("zmxui_a=compile", "zmx", "get", "compile")
+	out := do("ls", "--json")
+	var js []sessionJSON
+	json.Unmarshal([]byte(out), &js)
+	if len(js) != 3 || js[0].Name != "compile" || js[0].ID != "build" || !js[0].Pinned || js[1].Pinned {
+		t.Error(out)
+	}
+	do("zmx", "kill", "compile")
+	if x.sessions() != "notes web" {
+		t.Error(x.sessions())
+	}
+}

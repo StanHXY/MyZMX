@@ -17,7 +17,7 @@ import (
 
 // Session is what is known about one: zmx's own fields, and the labels shell/zmx.zsh (or
 // the agent) keeps on it: st run|done, t since when, c the command, x its exit code, d how
-// long it took, n the note. Values may only use [A-Za-z0-9._-], so free text is base64.
+// long it took, n the note, a its new name, p pinned. Values may only use [A-Za-z0-9._-], so free text is base64.
 type Session struct {
 	Name, Cwd, Pid, Clients string
 	Created                 int64

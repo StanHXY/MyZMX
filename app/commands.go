@@ -60,7 +60,7 @@ func cmdLs(args []string) int {
 	nameW, whatW, upW := 4, 0, 0
 	for _, s := range all {
 		_, cmd, when, exit := s.status()
-		nameW = max(nameW, min(24, width(s.Name)))
+		nameW = max(nameW, min(24, width(s.title())))
 		whatW = max(whatW, min(w*2/5, width(cmd+exit+when)+4))
 		upW = max(upW, width(s.uptime()))
 	}
@@ -93,7 +93,7 @@ func cmdLs(args []string) int {
 				tail += faint.f + "  " + when
 			}
 			cmd = clip(cmd, max(8, whatW-width(exit+when)-4))
-			row := "    " + marks[k].c.f + marks[k].glyph + reset + "  " + bright.f + bold + pad(clip(s.Name, nameW), nameW) + reset + "   " +
+			row := "    " + marks[k].c.f + marks[k].glyph + reset + "  " + bright.f + bold + pad(clip(s.title(), nameW), nameW) + reset + "   " +
 				dim.f + cmd + tail + reset + rep(" ", whatW-width(cmd+exit+when)-2*btoi(exit != "")-2*btoi(when != "")) + "   " +
 				faint.f + rep(" ", upW-width(s.uptime())) + s.uptime() + reset
 			room := w - 4 - 3 - nameW - 3 - whatW - 3 - upW - 3
@@ -189,7 +189,7 @@ func cmdKillAll(args []string) int {
 func names(ss []*Session) string {
 	var ns []string
 	for _, s := range ss {
-		ns = append(ns, s.Name)
+		ns = append(ns, s.title())
 	}
 	return strings.Join(ns, ", ")
 }
@@ -205,40 +205,28 @@ func cmdNote(args []string) int {
 		fmt.Println(`usage: zmx note [--host <pc>] <name|.> [text...]   ("" clears it)`)
 		return 2
 	}
-	name := args[0]
-	if name == "." {
-		if name = os.Getenv("ZMX_SESSION"); name == "" {
-			return fail(`"." is the session you're in, and this shell isn't in one`)
-		}
-	}
-	ss, _, err := m.sessions()
+	s, err := theSession(m, args[0])
 	if err != nil {
 		return fail(err.Error())
 	}
-	for _, s := range ss {
-		if s.Name != name {
-			continue
+	if len(args) == 1 {
+		n := text.f + s.note()
+		if s.note() == "" {
+			n = faint.f + "no note"
 		}
-		if len(args) == 1 {
-			n := text.f + s.note()
-			if s.note() == "" {
-				n = faint.f + "no note"
-			}
-			fmt.Println("  " + bright.f + bold + name + reset + "   " + n + reset)
-			return 0
-		}
-		t := strings.Join(args[1:], " ")
-		if err := m.setNote(s, t); err != nil {
-			return fail("couldn't set the note: " + err.Error())
-		}
-		did := "note saved for "
-		if strings.TrimSpace(t) == "" {
-			did = "note cleared for "
-		}
-		fmt.Println("  " + faint.f + did + reset + bright.f + bold + name + reset)
+		fmt.Println("  " + bright.f + bold + s.title() + reset + "   " + n + reset)
 		return 0
 	}
-	return fail("no session called " + name)
+	t := strings.Join(args[1:], " ")
+	if err := m.setNote(s, t); err != nil {
+		return fail("couldn't set the note: " + err.Error())
+	}
+	if strings.TrimSpace(t) == "" {
+		did("note cleared for", s.title())
+	} else {
+		did("note saved for", s.title())
+	}
+	return 0
 }
 
 // ---------------------------------------------------------------- zmx up, zmx down
@@ -286,17 +274,14 @@ func cmdUp(args []string) int {
 		return fail("zmx up: " + err.Error())
 	}
 	ss, _, _ := Local.sessions()
-	have, w := map[string]bool{}, 4
-	for _, s := range ss {
-		have[s.Name] = true
-	}
+	w := 4
 	for _, x := range list {
 		w = max(w, width(x.name))
 	}
 	started, bad := 0, 0
 	for _, x := range list {
 		c, glyph, say, sc := faint, "●", "already running", dim
-		if !have[x.name] {
+		if called(ss, x.name) == nil {
 			if err := startSession(x.name, x.cmd, dir); err != nil {
 				bad++
 				glyph, say = "×", err.Error()
@@ -330,10 +315,8 @@ func cmdDown(args []string) int {
 	ss, _, _ := Local.sessions()
 	var mine []*Session
 	for _, x := range list {
-		for _, s := range ss {
-			if s.Name == x.name {
-				mine = append(mine, s)
-			}
+		if s := called(ss, x.name); s != nil {
+			mine = append(mine, s)
 		}
 	}
 	if len(mine) == 0 {
@@ -354,18 +337,20 @@ func cmdDown(args []string) int {
 type sessionJSON struct {
 	Computer string `json:"computer"`
 	Name     string `json:"name"`
+	ID       string `json:"id"`    // its first name: stays when it is renamed, and works like the name
 	State    string `json:"state"` // running, done, failed, idle, unreachable
 	Command  string `json:"command,omitempty"`
 	Exit     *int   `json:"exit,omitempty"`
 	Seconds  int64  `json:"seconds,omitempty"` // running for, or ended ago
 	Note     string `json:"note,omitempty"`
 	Folder   string `json:"folder,omitempty"`
+	Pinned   bool   `json:"pinned,omitempty"`
 	Viewers  int    `json:"viewers"`
 }
 
 func (s *Session) json() sessionJSON {
 	k, cmd, _, _ := s.status()
-	j := sessionJSON{Computer: s.M.Name, Name: s.Name, State: marks[k].word, Command: cmd, Note: s.note(), Folder: s.Cwd, Viewers: atoi(s.Clients)}
+	j := sessionJSON{Computer: s.M.Name, Name: s.title(), ID: s.Name, State: marks[k].word, Command: cmd, Note: s.note(), Pinned: s.pinned(), Folder: s.Cwd, Viewers: atoi(s.Clients)}
 	if t := atoi(s.Labels["t"]); t > 0 && k != idle {
 		j.Seconds = max(0, s.M.now().Unix()-int64(t))
 	}
@@ -400,10 +385,8 @@ func find(m *Machine, name string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, s := range ss {
-		if s.Name == name {
-			return s, nil
-		}
+	if s := called(ss, name); s != nil {
+		return s, nil
 	}
 	return nil, fmt.Errorf("no session called %s", name)
 }

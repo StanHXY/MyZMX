@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/StanHXY/MyZMX/skills"
@@ -43,7 +44,7 @@ func AsZmx(args []string, version string) int {
 	case "guide":
 		fmt.Print(skills.Guide())
 		return 0
-	case "note", "up", "down", "panes", "ka", "kill-all", "read":
+	case "rename", "pin", "unpin", "note", "up", "down", "panes", "ka", "kill-all", "read":
 		return Main(args, version)
 	case "k", "kill":
 		if len(rest) > 0 && (rest[0] == "-a" || rest[0] == "--all") {
@@ -64,6 +65,12 @@ func AsZmx(args []string, version string) int {
 		}
 		if !tty { // on stderr: what reads the list gets the list
 			fmt.Fprintln(os.Stderr, guideHint)
+			ss, _, _ := Local.sessions()
+			for _, s := range ss {
+				if s.title() != s.Name {
+					fmt.Fprintln(os.Stderr, "# "+s.Name+" is called "+s.title()+" now")
+				}
+			}
 		}
 	case "h", "help", "-h", "--help":
 		if tty && len(rest) == 0 {
@@ -77,9 +84,29 @@ func AsZmx(args []string, version string) int {
 			fmt.Print("\n# zmx's own commands\n\n")
 		}
 	}
-	argv := append(append([]string{}, zmx...), args...)
+	argv := append(append([]string{}, zmx...), withIDs(sub, args)...)
 	if err := syscall.Exec(argv[0], argv, os.Environ()); err != nil {
 		return fail("zmx: " + err.Error())
 	}
 	return 0
 }
+
+// withIDs is a command for zmx itself with the ids of the sessions it names: it knows no others.
+func withIDs(sub string, args []string) []string {
+	if len(args) < 2 || !takesName[sub] {
+		return args
+	}
+	args = append([]string{}, args...)
+	for i, a := range args[1:] {
+		if !strings.HasPrefix(a, "-") && a != "." && nameOK.MatchString(a) {
+			args[i+1] = Local.idFor(a)
+		}
+		if !strings.HasPrefix(a, "-") && sub != "k" && sub != "kill" { // the rest is the command
+			break
+		}
+	}
+	return args
+}
+
+var takesName = map[string]bool{"a": true, "attach": true, "r": true, "run": true, "s": true, "send": true, "k": true, "kill": true,
+	"hi": true, "history": true, "w": true, "wait": true, "t": true, "tail": true, "get": true, "set": true, "clear": true}

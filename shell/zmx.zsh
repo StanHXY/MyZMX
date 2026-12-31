@@ -83,7 +83,8 @@ if [[ -n $ZMX_SESSION ]]; then
   _zmxui_notify() {
     local code=$1 dur=$2 mark="✓"
     (( code )) && mark="✗ exit $code"
-    local title="zmx · $ZMX_SESSION"
+    local name=$(command zmx get . 2>/dev/null | tr ' \t' '\n\n' | sed -n 's/^zmxui_a=//p')   # renamed
+    local title="zmx · ${name:-$ZMX_SESSION}"
     local body="$mark   ${${_zmxui_cmd[1,80]}//;/,}   ·   $(_zmxui_span $dur)"
     local clients=$(command zmx ls 2>/dev/null | tr '\t' '\n' |
       sed -n "/^ *name=${ZMX_SESSION}\$/,/clients=/s/^ *clients=//p" | head -1)

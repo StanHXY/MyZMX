@@ -44,17 +44,18 @@ type snap struct {
 type shot struct{ key, text string }
 
 type listRow struct {
-	m *Machine // a section's head
-	s *Session
+	s *Session // or a section's head:
+	m *Machine // a computer, or nil for the pinned ones
 }
 
 // outcome is where to go from a page.
 type outcome struct {
-	do   string // quit, attach, panes, dashboard, shell
-	m    *Machine
-	name string
-	bin  string
-	note string
+	do    string // quit, attach, panes, dashboard, shell
+	m     *Machine
+	name  string // its id
+	bin   string
+	note  string
+	title string // what people call it
 }
 
 func newDashboard(sc *screen, want, note string, orders chan order) *dashboard {
@@ -186,7 +187,7 @@ func (d *dashboard) notice(ss []*Session) {
 			if k == failed {
 				mark = "✗ " + exit
 			}
-			notify("zmx · "+s.M.Name+" · "+s.Name, mark+"   "+clip(cmd, 80))
+			notify("zmx · "+s.M.Name+" · "+s.title(), mark+"   "+clip(cmd, 80))
 		}
 	}
 }
@@ -287,7 +288,7 @@ func (d *dashboard) pick(i int) {
 
 func (d *dashboard) matches(s *Session) bool {
 	_, cmd, _, _ := s.status()
-	hay := strings.ToLower(strings.Join([]string{s.Name, s.note(), cmd, s.M.short(s.Cwd), s.M.title()}, " "))
+	hay := strings.ToLower(strings.Join([]string{s.title(), s.Name, s.note(), cmd, s.M.short(s.Cwd), s.M.title()}, " "))
 	for _, w := range strings.Fields(strings.ToLower(d.filter)) {
 		if !strings.Contains(hay, w) {
 			return false
@@ -298,11 +299,19 @@ func (d *dashboard) matches(s *Session) bool {
 
 func (d *dashboard) build() {
 	d.rows, d.view = nil, nil
+	for _, x := range d.all() { // the pinned ones first, from every computer
+		if x.pinned() && d.matches(x) {
+			if d.rows == nil {
+				d.rows = append(d.rows, listRow{})
+			}
+			d.rows, d.view = append(d.rows, listRow{s: x}), append(d.view, x)
+		}
+	}
 	for _, m := range d.machines {
 		d.rows = append(d.rows, listRow{m: m})
 		if s := d.snaps[m]; s != nil {
 			for _, x := range s.sessions {
-				if d.matches(x) {
+				if !x.pinned() && d.matches(x) {
 					d.rows, d.view = append(d.rows, listRow{s: x}), append(d.view, x)
 				}
 			}
@@ -411,20 +420,20 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 	ys, y := make([]int, len(d.rows)), 0
 	selRow, nameW := -1, 0
 	for i, r := range d.rows {
-		if r.m != nil && i > 0 {
+		if r.s == nil && i > 0 {
 			y++ // air between sections
 		}
 		ys[i] = y
 		y += 2
-		if r.m != nil {
+		if r.s == nil {
 			y++ // under the name's rule: the selected row reaches half a row up
 		}
 		if r.s != nil {
-			nameW = max(nameW, width(r.s.Name))
+			nameW = max(nameW, width(r.s.title()))
 			if r.s.key() == d.sel {
 				selRow = i
 			}
-		} else if i+1 == len(d.rows) || d.rows[i+1].m != nil {
+		} else if i+1 == len(d.rows) || d.rows[i+1].s == nil {
 			y++ // nothing in it: a line that says so
 		}
 	}
@@ -447,7 +456,7 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 		}
 		sel := r.s != nil && r.s.key() == d.sel
 		if y+1 < bottom {
-			if r.m != nil {
+			if r.s == nil {
 				f.put(y+1, 0, under.f, rep("▁", lw))
 			} else if sel {
 				f.put(y+1, 0, panel.f, rep("▀", lw))
@@ -455,7 +464,16 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 				f.put(y+1, 0, line.f, rep("─", lw))
 			}
 		}
-		if r.m != nil {
+		if r.s == nil && r.m == nil {
+			n := 0
+			for _, v := range d.view {
+				n += btoi(v.pinned())
+			}
+			f.put(y, margin, dim.f, "Pinned")
+			f.put(y, right-width(itoa(n)), faint.f, itoa(n))
+			continue
+		}
+		if r.s == nil {
 			d.head(f, y, right, r.m, bottom)
 			continue
 		}
@@ -467,7 +485,7 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 			f.fill(y, 0, lw, panel)
 		}
 		f.put(y, margin, back+marks[k].c.f, marks[k].glyph)
-		f.put(y, x, back+nc, clip(s.Name, nameW))
+		f.put(y, x, back+nc, clip(s.title(), nameW))
 		end := right - width(when)
 		f.put(y, end, back+faint.f, when)
 		if exit != "" && end-gap-width(exit) > x+nameW+10 {
@@ -482,12 +500,17 @@ func (d *dashboard) list(f *frame, top, bottom, lw int) {
 		} else if cmd == "" {
 			what, wc = marks[k].word, faint
 		}
-		if at := x + nameW + 2; end-gap-at > 3 {
+		at := x + nameW + 2
+		if s.pinned() && !s.M.local() && end-gap-at > width(s.M.Name)+10 { // not under its computer's name
+			f.put(y, at, back+faint.f, s.M.Name)
+			at += width(s.M.Name) + 2
+		}
+		if end-gap-at > 3 {
 			f.put(y, at, back+wc.f, clip(what, end-gap-at))
 		}
 		from := y
-		if i > 0 && d.rows[i-1].m != nil {
-			from-- // the air under the machine's name
+		if i > 0 && d.rows[i-1].s == nil {
+			from-- // the air under the section's name
 		}
 		for j := max(from, top); j < min(y+2, bottom); j++ { // the rule below is its too: no dead rows under the mouse
 			f.hot(j, 0, lw, action{"session", s.key(), ""})
@@ -507,7 +530,14 @@ func (d *dashboard) head(f *frame, y, right int, m *Machine, bottom int) {
 	f.put(y, margin, dim.f, m.title())
 	f.hot(y, 0, right, action{"machine", m.Name, ""})
 	s := d.snaps[m]
-	n := 0
+	n, pins := 0, 0 // listed here, and above
+	for _, v := range d.view {
+		if v.M == m && v.pinned() {
+			pins++
+		} else if v.M == m {
+			n++
+		}
+	}
 	say, act := "", action{}
 	switch {
 	case s == nil:
@@ -524,17 +554,10 @@ func (d *dashboard) head(f *frame, y, right int, m *Machine, bottom int) {
 		}
 	case len(s.sessions) == 0:
 		say = "no sessions"
-	case d.filter != "":
-		for _, v := range d.view {
-			if v.M == m {
-				n++
-			}
-		}
-		if n == 0 {
-			say = "nothing matches"
-		}
-	default:
-		n = len(s.sessions)
+	case n == 0 && pins > 0:
+		say = "all pinned"
+	case n == 0:
+		say = "nothing matches"
 	}
 	if n > 0 {
 		f.put(y, right-width(itoa(n)), faint.f, itoa(n))
@@ -542,7 +565,7 @@ func (d *dashboard) head(f *frame, y, right int, m *Machine, bottom int) {
 	if say == "" {
 		return
 	}
-	if s != nil && len(s.sessions) > 0 && d.filter == "" { // over a list that may be old
+	if n > 0 { // over a list that may be old
 		f.put(y, right-width(say), faint.f, clip(say, right-margin-width(m.title())-gap))
 		return
 	}
@@ -596,7 +619,7 @@ func (d *dashboard) preview(f *frame, x, w, bottom int) {
 	} else {
 		end += gap + width(up)
 	}
-	title := []span{{dim.f + bold, s.Name}}
+	title := []span{{dim.f + bold, s.title()}}
 	if !s.M.local() {
 		title = append(title, span{faint.f, " on " + s.M.Name})
 	}
@@ -686,13 +709,13 @@ func (d *dashboard) machine(name string) *Machine {
 func (d *dashboard) open(s *Session) {
 	switch {
 	case s.Lost:
-		d.flash("zmx can't reach " + s.Name + "; x removes it")
+		d.flash("zmx can't reach " + s.title() + "; x removes it")
 	case d.inside != "" && !inGhostty:
 		d.flash("you are inside " + d.inside + "; leave it first with Ctrl+\\")
 	case d.inside != "":
-		d.ghostty("opened "+s.Name+" in a new tab", func() error { return openIn("tab", "", s.tabCommand()) })
+		d.ghostty("opened "+s.title()+" in a new tab", func() error { return openIn("tab", "", s.tabCommand()) })
 	default:
-		d.leave(outcome{do: "attach", m: s.M, name: s.Name, bin: s.Bin})
+		d.leave(outcome{do: "attach", m: s.M, name: s.Name, title: s.title(), bin: s.Bin})
 	}
 }
 
@@ -772,27 +795,37 @@ func (d *dashboard) act(a action) {
 		}
 		d.ask(label, "", "a name: letters, digits and . _ -", func(t string) {
 			if t = strings.TrimSpace(t); nameOK.MatchString(t) {
-				d.open(&Session{Name: t, M: m})
+				var there []*Session
+				if sn := d.snaps[m]; sn != nil {
+					there = sn.sessions
+				}
+				if o := called(there, t); o == nil {
+					d.open(&Session{Name: t, M: m})
+				} else if o.title() == t {
+					d.open(o)
+				} else {
+					d.flash(firstName(o).Error())
+				}
 			} else if t != "" {
 				d.flash("letters, digits and . _ - only")
 			}
 		})
 	case "e":
 		on(func(s *Session) {
-			d.ask("note for "+s.Name, s.note(), "", func(t string) {
-				go func() {
-					err := s.M.setNote(s, t)
-					d.mu.Lock()
-					defer d.mu.Unlock()
-					if err != nil {
-						d.flash(err.Error())
-					}
-					d.refresh()
-				}()
+			d.ask("note for "+s.title(), s.note(), "", func(t string) {
+				d.change(func() error { return s.M.setNote(s, t) })
 			})
 		})
+	case "R":
+		on(func(s *Session) {
+			d.ask("rename "+s.title()+" to", s.title(), "", func(t string) {
+				d.change(func() error { return s.M.rename(s, t) })
+			})
+		})
+	case "P":
+		on(func(s *Session) { d.change(func() error { return s.M.pin(s, !s.pinned()) }) })
 	case "c":
-		on(func(s *Session) { d.copy(s.Name); d.flash("copied " + s.Name) })
+		on(func(s *Session) { d.copy(s.Name); d.flash(copiedID(s.Name, s.title())) })
 	case "screen", "output":
 		on(func(s *Session) {
 			go func() {
@@ -804,12 +837,12 @@ func (d *dashboard) act(a action) {
 					return
 				}
 				d.copy(t)
-				d.flash("copied " + plural(strings.Count(t, "\n")+1, "line") + " from " + s.Name)
+				d.flash("copied " + plural(strings.Count(t, "\n")+1, "line") + " from " + s.title())
 			}()
 		})
 	case "t":
 		on(func(s *Session) {
-			d.ghostty("opened "+s.Name+" in a new tab", func() error { return openIn("tab", "", s.tabCommand()) })
+			d.ghostty("opened "+s.title()+" in a new tab", func() error { return openIn("tab", "", s.tabCommand()) })
 		})
 	case "s":
 		on(func(s *Session) {
@@ -822,7 +855,7 @@ func (d *dashboard) act(a action) {
 		})
 	case "split":
 		on(func(s *Session) {
-			d.ghostty("opened "+s.Name+" in a split", func() error { return openIn("split", a.a, s.tabCommand()) })
+			d.ghostty("opened "+s.title()+" in a split", func() error { return openIn("split", a.a, s.tabCommand()) })
 		})
 	case "a":
 		var cs []string
@@ -844,7 +877,7 @@ func (d *dashboard) act(a action) {
 			if !s.M.local() {
 				where = " on " + s.M.Name + "?  it ends there too"
 			}
-			d.kill("kill "+s.Name+where, []*Session{s})
+			d.kill("kill "+s.title()+where, []*Session{s})
 		})
 	case "X":
 		on(func(s *Session) {
@@ -852,7 +885,7 @@ func (d *dashboard) act(a action) {
 			var names []string
 			for _, x := range d.view {
 				if x.M == s.M {
-					ss, names = append(ss, x), append(names, x.Name)
+					ss, names = append(ss, x), append(names, x.title())
 				}
 			}
 			where := ""
@@ -901,6 +934,27 @@ func (d *dashboard) act(a action) {
 	}
 }
 
+// change alters something about a session, which takes a moment, and shows it.
+func (d *dashboard) change(f func() error) {
+	go func() {
+		err := f()
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		if err != nil {
+			d.flash(err.Error())
+		}
+		d.refresh()
+	}()
+}
+
+// copiedID says what was copied: the id, which stays when the name changes.
+func copiedID(id, title string) string {
+	if id != title {
+		return "copied " + id + ", the id of " + title
+	}
+	return "copied " + id
+}
+
 func (d *dashboard) kill(q string, ss []*Session) {
 	d.question = &question{q, "kill", func() {
 		d.flash("…")
@@ -910,7 +964,7 @@ func (d *dashboard) kill(q string, ss []*Session) {
 			defer d.mu.Unlock()
 			d.flash("killed " + plural(len(ss)-len(bad), "session"))
 			if len(ss) == 1 {
-				d.flash("killed " + ss[0].Name)
+				d.flash("killed " + ss[0].title())
 			}
 			if len(bad) > 0 {
 				d.flash("couldn't kill " + strings.Join(bad, ", "))
@@ -959,8 +1013,13 @@ func (d *dashboard) mouse(m *mouse, on action, hit bool) {
 			}
 			return a
 		}
+		pin := item{"pin", "P", action{do: "P"}}
+		if s.pinned() {
+			pin.label = "unpin"
+		}
 		items := []item{{"open", "⏎", action{do: "open"}}, {"open in a new tab", "t", g(action{do: "t"})}, {"open in a split…", "s", g(action{do: "s"})}, {},
-			{"edit note…", "e", action{do: "e"}}, {"copy id", "c", action{do: "c"}}, {"copy screen", "", action{do: "screen"}},
+			{"rename…", "R", action{do: "R"}}, {"edit note…", "e", action{do: "e"}}, pin, {},
+			{"copy id", "c", action{do: "c"}}, {"copy screen", "", action{do: "screen"}},
 			{"copy all output", "", action{do: "output"}}, {}, {"kill", "x", action{do: "x"}}}
 		d.openMenu(items, m.x, m.y)
 	case m.button() == 2 && on.a != "" && (on.do == "machine" || on.do == "signin" || on.do == "setup") && on.a != localName:

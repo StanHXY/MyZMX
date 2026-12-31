@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 func interactive() bool { return sys.IsTerm(os.Stdin) && sys.IsTerm(os.Stdout) }
 
-func visit(view string, m *Machine, name string, args []string) int {
+func visit(view string, m *Machine, name, title string, args []string) int {
 	sc, err := openScreen()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "MyZMX:", err)
@@ -26,7 +27,7 @@ func visit(view string, m *Machine, name string, args []string) int {
 	var last *outcome
 	defer tellNested("")
 	for view != "" {
-		tellNested(map[string]string{"dashboard": "MyZMX", "panes": "MyZMX", "session": name}[view])
+		tellNested(map[string]string{"dashboard": "MyZMX", "panes": "MyZMX", "session": cmp.Or(title, name)}[view])
 		switch view {
 		case "panes":
 			here := &order{Show: "shell"}
@@ -44,7 +45,7 @@ func visit(view string, m *Machine, name string, args []string) int {
 				if m = findMachine(what.Machine); m == nil {
 					m = Local
 				}
-				name, args, bin, view, home = what.Name, []string{what.Name}, "", "session", true
+				name, title, args, bin, view, home = what.Name, "", []string{what.Name}, "", "session", true
 			case what != nil && what.Show == "dashboard":
 				view = "dashboard"
 			case what != nil:
@@ -59,36 +60,37 @@ func visit(view string, m *Machine, name string, args []string) int {
 			case "panes":
 				view, back = "panes", "dashboard"
 			case "attach":
-				m, name, args, bin, view, home = o.m, o.name, []string{o.name}, o.bin, "session", true
+				m, name, title, args, bin, view, home = o.m, o.name, o.title, []string{o.name}, o.bin, "session", true
 			}
 		case "session":
-			h := &host{screen: sc, m: m, name: name, bin: bin, args: args, orders: orders}
+			h := &host{screen: sc, m: m, name: name, title: title, bin: bin, args: args, orders: orders}
 			if note != "" {
 				h.say(note)
 			}
 			o := h.run()
-			note = ""
+			name, title, note = h.name, h.called(), ""
 			switch o.do {
 			case "dashboard":
 				view = "dashboard"
 			case "panes":
 				view, back = "panes", "session"
 			case "attach":
-				m, name, args, bin = o.m, o.name, []string{o.name}, ""
+				m, name, title, args, bin = o.m, o.name, "", []string{o.name}, ""
 			case "gone":
 				view = ""
 			case "shell":
-				view, last = "", &outcome{do: "detached", m: m, name: name}
+				view, last = "", &outcome{do: "detached", m: m, name: name, title: title}
 			default: // left, or over
 				if home {
-					view, note = "dashboard", name+" keeps running in the background"
+					view, note = "dashboard", title+" keeps running in the background"
 					if o.do == "ended" {
-						note = name + " ended"
+						note = title + " ended"
 					}
 					if o.note != "" {
 						note = o.note
 					}
 				} else {
+					o.title = title
 					view, last = "", &o
 				}
 			}
@@ -104,7 +106,7 @@ func visit(view string, m *Machine, name string, args []string) int {
 
 func farewell(o *outcome) {
 	if o.do == "ended" {
-		say := o.name + " ended"
+		say := o.title + " ended"
 		if o.note != "" {
 			say = o.note
 		}
@@ -115,7 +117,7 @@ func farewell(o *outcome) {
 	if !o.m.local() {
 		host = "--host " + o.m.Name + " "
 	}
-	fmt.Println("  " + text.f + bold + o.name + reset + faint.f + " keeps running    " + reset + text.f + "zmx a " + host + o.name + reset + faint.f + " to come back" + reset)
+	fmt.Println("  " + text.f + bold + o.title + reset + faint.f + " keeps running    " + reset + text.f + "zmx a " + host + o.title + reset + faint.f + " to come back" + reset)
 }
 
 // around is the MyZMX this one was started inside of, if there is one to leave things to.
@@ -139,7 +141,7 @@ func cmdDashboard() int {
 	} else {
 		nested = o
 	}
-	return visit("dashboard", Local, "", nil)
+	return visit("dashboard", Local, "", "", nil)
 }
 
 func cmdPanes() int {
@@ -151,7 +153,7 @@ func cmdPanes() int {
 		o.tell("panes")
 		return 0
 	}
-	return visit("panes", Local, "", nil)
+	return visit("panes", Local, "", "", nil)
 }
 
 // takeHost takes `--host <name>` out of the arguments.
@@ -189,6 +191,18 @@ func nameIn(args []string) string {
 	return ""
 }
 
+// renamed is attach's arguments with another name for the session.
+func renamed(args []string, name, id string) []string {
+	args = append([]string{}, args...)
+	for i, a := range args {
+		if a == name && nameIn(args[:i+1]) == name {
+			args[i] = id
+			break
+		}
+	}
+	return args
+}
+
 func cmdAttach(args []string) int {
 	m, args, err := takeHost(args)
 	if err != nil {
@@ -196,31 +210,38 @@ func cmdAttach(args []string) int {
 	}
 	name := nameIn(args)
 	if name == "" || !interactive() || os.Getenv("ZMXUI_BAR") == "0" {
+		if name != "" {
+			args = renamed(args, name, m.idFor(name))
+		}
 		return through(m.attachArgv("", args))
 	}
-	o := around()
+	o, title := around(), name
+	if m.local() || o != nil { // otherwise the view asks, once it is connected
+		id := m.idFor(name)
+		name, args = id, renamed(args, name, id)
+	}
 	switch {
 	case o == nil && os.Getenv("ZMX_SESSION") != "" && m.local():
 		return through(m.attachArgv("", args)) // zmx itself is around us, with no MyZMX: its rules
 	case o == nil:
-		return visit("session", m, name, args)
+		return visit("session", m, name, title, args)
 	case o.machine == m.id() && o.session == name:
-		return fail("this is " + name + " already")
+		return fail("this is " + title + " already")
 	case o.machine == m.id():
 		o.tell("attach:" + name)
 		return 0
 	case !m.local() && m.id() == "": // not known yet who that is; ask
 		if m.sessions(); o.machine == m.id() && o.session == name {
-			return fail("this is " + name + " on " + m.Name + " already")
+			return fail("this is " + title + " on " + m.Name + " already")
 		} else if o.machine == m.id() {
 			o.tell("attach:" + name)
 			return 0
 		}
 	}
 	if os.Getenv("ZMX_SESSION") == name && m.local() {
-		return fail("this is " + name + " already")
+		return fail("this is " + title + " already")
 	}
-	return guest(o, m, name, m.attachArgv("", args))
+	return guest(o, m, title, m.attachArgv("", args))
 }
 
 // through gives the terminal to a command and returns its exit code.
@@ -248,6 +269,8 @@ const usage = `MyZMX: persistent terminal sessions, on this computer and others.
   myzmx attach [--host <pc>] <name>  start or enter one
   myzmx kill-all [--host <pc>] [-y]  kill every session
   myzmx note <name|.> [text]         show or set a session's note
+  myzmx rename <name|.> <new name>   the old name goes on working
+  myzmx pin <name|.>...              keep on top of the dashboard; unpin undoes it
   myzmx up [file] [--tabs]           start the sessions a .zmx file lists
   myzmx down [file] [-y]             kill them
   myzmx panes                        arrange this Ghostty tab's splits
@@ -290,6 +313,10 @@ func Main(args []string, version string) int {
 		return cmdKill(args)
 	case "note":
 		return cmdNote(args)
+	case "rename":
+		return cmdRename(args)
+	case "pin", "unpin":
+		return cmdPin(args, sub == "pin")
 	case "up":
 		return cmdUp(args)
 	case "down":

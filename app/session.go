@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"errors"
 	"os"
@@ -28,6 +29,7 @@ type host struct {
 	args   []string
 	token  string
 	orders chan order
+	title  string // what people call it, once known
 
 	term     *vt.Terminal
 	pty      *os.File
@@ -61,7 +63,7 @@ type host struct {
 	cut      time.Time // when the connection was lost
 	retry    int
 	again    <-chan time.Time
-	answer   <-chan error
+	answer   <-chan found
 	infos    chan []*Session
 	stopInfo chan bool
 	rest     []byte
@@ -81,13 +83,13 @@ func (h *host) run() outcome {
 	h.fresh()
 	if h.m.local() || h.bin != "" { // it is there, or it costs nothing to see
 		if err := h.connect(); err != nil {
-			return outcome{do: "ended", name: h.name, m: h.m, note: h.name + ": " + err.Error()}
+			return outcome{do: "ended", name: h.name, m: h.m, note: h.called() + ": " + err.Error()}
 		}
 	} else {
 		h.cut = time.Now()
 		h.reconnect()
 	}
-	h.screen.write("\x1b]2;" + h.name + "\a\x1b[?7l\x1b[?1004l")
+	h.screen.write("\x1b]2;" + h.called() + "\a\x1b[?7l\x1b[?1004l")
 	go h.watch()
 	defer h.restore()
 	h.full = true
@@ -141,8 +143,8 @@ func (h *host) run() outcome {
 		case <-h.again:
 			h.again = nil
 			h.reconnect()
-		case err := <-h.answer:
-			h.answered(err)
+		case a := <-h.answer:
+			h.answered(a)
 			need = true
 		case <-wait:
 			if h.msg != "" && time.Now().After(h.msgEnd) {
@@ -169,7 +171,7 @@ func (h *host) sizeUp() {
 
 func (h *host) fresh() {
 	h.term = vt.New(h.rows-h.top, h.cols)
-	h.term.Forward = h.screen.write
+	h.term.Forward = h.forward
 	h.term.Reply = func(s string) { h.send([]byte(s)) }
 	h.term.App = h.request
 	h.full = true
@@ -243,28 +245,38 @@ func (h *host) ended() {
 // reconnect first asks whether the session is still there: attaching would quietly make a
 // new, empty one in its place if it ended meanwhile, or that machine restarted.
 func (h *host) reconnect() {
-	answer := make(chan error, 1)
+	answer := make(chan found, 1)
 	h.answer = answer
+	name, seen := h.name, h.seen
 	go func() {
 		ss, _, err := h.m.sessions()
-		if err == nil && h.seen {
+		s := called(ss, name)
+		if err == nil && seen && s == nil {
 			err = errEnded
-			for _, s := range ss {
-				if s.Name == h.name {
-					err = nil
-				}
-			}
 		}
-		answer <- err
+		answer <- found{s, err}
 	}()
+}
+
+type found struct {
+	s   *Session
+	err error
 }
 
 var errEnded = errors.New("ended while the connection was down")
 
-func (h *host) answered(err error) {
+func (h *host) answered(a found) {
 	h.answer = nil
+	err := a.err
+	if a.s != nil && a.s.Name != h.name { // it was asked for by its new name
+		h.args = renamed(h.args, h.name, a.s.Name)
+		h.name = a.s.Name
+	}
+	if a.s != nil {
+		h.title = a.s.title()
+	}
 	if h.why = err; err == errEnded {
-		h.leave(outcome{do: "ended", name: h.name, m: h.m, note: h.name + " " + err.Error()})
+		h.leave(outcome{do: "ended", name: h.name, m: h.m, note: h.called() + " " + err.Error()})
 		return
 	}
 	if err == nil {
@@ -353,6 +365,25 @@ func (h *host) send(p []byte) {
 	}
 }
 
+// called is what people call this session. h.name is its id.
+func (h *host) called() string {
+	if h.title != "" {
+		return h.title
+	}
+	return h.name
+}
+
+// forward passes on what only the terminal can do. The shell there knows the session by its id,
+// and puts that in the window's title.
+func (h *host) forward(s string) {
+	if t := h.called(); t != h.name {
+		if rest, ok := strings.CutPrefix(s, "\x1b]2;"+h.name+" — "); ok {
+			s = "\x1b]2;" + t + " — " + rest
+		}
+	}
+	h.screen.write(s)
+}
+
 func (h *host) leave(o outcome) { h.result, h.left = o, true }
 
 func (h *host) say(s string) { h.msg, h.msgEnd = s, time.Now().Add(2500*time.Millisecond) }
@@ -421,7 +452,7 @@ func (h *host) learn(ss []*Session) {
 	h.peers = nil
 	for _, s := range ss {
 		if s.Name == h.name {
-			h.info = s
+			h.info, h.title = s, s.title()
 		} else if !s.Lost {
 			h.peers = append(h.peers, s)
 		}
@@ -537,6 +568,8 @@ func (h *host) typing(name string, p []byte) {
 		case e.key == "bs" && q.text != "":
 			r := []rune(q.text)
 			q.text = string(r[:len(r)-1])
+		case e.key == "clear":
+			q.text = ""
 		case e.key == "enter":
 			h.prompt = nil
 			if q.enter != nil {
@@ -806,8 +839,13 @@ func (h *host) openMenu(x, y int) {
 	if h.offset > 0 {
 		back = item{"back to live", "G", action{do: "live"}}
 	}
+	pin := item{"pin", "P", action{do: "pin"}}
+	if h.info != nil && h.info.pinned() {
+		pin.label = "unpin"
+	}
 	items := []item{{"copy", "c", act(h.anchor != nil && h.moved, "copy")}, {"paste", "v", action{do: "paste"}}, {"find…", "f", act(!h.term.InAlt(), "find")}, {},
-		{"copy id", "i", action{do: "id"}}, {"copy screen", "", action{do: "screen"}}, {"copy all output", "", action{do: "output"}}, {"edit note…", "e", action{do: "note"}}, {},
+		{"copy id", "i", action{do: "id"}}, {"copy screen", "", action{do: "screen"}}, {"copy all output", "", action{do: "output"}}, {},
+		{"rename…", "r", action{do: "rename"}}, {"edit note…", "e", action{do: "note"}}, pin, {},
 		back, {"panes…", "p", act(inGhostty, "panes…")}, {"all keys", "?", action{do: "help"}}, {},
 		{"all sessions", "", action{do: "sessions"}}, {"detach", "ctrl+\\", action{do: "detach"}}}
 	h.show(items, x, y)
@@ -847,7 +885,7 @@ func (h *host) act(a action) {
 		h.startFind()
 	case "id":
 		h.copy(h.name)
-		h.say("copied " + h.name)
+		h.say(copiedID(h.name, h.called()))
 	case "screen":
 		var ls []string
 		for n := h.base() - h.offset; n < h.base()-h.offset+h.term.Rows; n++ {
@@ -860,6 +898,35 @@ func (h *host) act(a action) {
 			h.copy(t)
 			h.say("copied " + plural(strings.Count(t, "\n")+1, "line"))
 		}
+	case "rename":
+		h.prompt = &prompt{label: "rename to", text: h.called(), enter: func(t string) {
+			go func() {
+				s := &Session{Name: h.name, Bin: h.bin}
+				say := "it is " + cmp.Or(strings.TrimSpace(t), s.Name) + " now"
+				if err := h.m.rename(s, t); err != nil {
+					say = err.Error()
+				}
+				h.orders <- order{Show: "say", Name: say}
+				if ss, _, err := h.m.sessions(); err == nil {
+					select {
+					case h.infos <- ss:
+					case <-h.stopInfo:
+					}
+				}
+			}()
+		}}
+	case "pin":
+		on := h.info == nil || !h.info.pinned()
+		s := &Session{Name: h.name, Bin: h.bin}
+		if h.info != nil {
+			h.info.Labels["p"] = map[bool]string{true: "1"}[on]
+		}
+		h.say(map[bool]string{true: "pinned to the top of the dashboard", false: "unpinned"}[on])
+		go func() {
+			if err := h.m.pin(s, on); err != nil {
+				h.orders <- order{Show: "say", Name: err.Error()}
+			}
+		}()
 	case "note":
 		was := ""
 		if h.info != nil {
@@ -901,7 +968,7 @@ func (h *host) act(a action) {
 			items = append(items, item{})
 		}
 		for _, p := range h.peers[:min(9, len(h.peers))] {
-			items = append(items, item{p.Name, "", action{"into", a.a, tabCommand(h.m, p.Name)}})
+			items = append(items, item{p.title(), "", action{"into", a.a, tabCommand(h.m, p.Name)}})
 		}
 		h.show(items, x, y)
 	case "new":
@@ -934,7 +1001,7 @@ func (h *host) bar(f *frame) {
 	if !h.m.local() {
 		name = append(name, span{dim.f, h.m.Name}, span{faint.f, " › "})
 	}
-	name = append(name, span{bright.f + bold, h.name})
+	name = append(name, span{bright.f + bold, h.called()})
 	if h.guest != "" {
 		name = append(name, span{faint.f, " › "}, span{bright.f + bold, h.guest})
 	}

@@ -41,6 +41,8 @@ open a new terminal window afterwards.
 - **A pane is only a view.** Nothing in the arranger may reach a session, its computer, or
   anyone else looking at it.
 - **Nothing is put on another computer unasked**, and then only our agent, in the home folder.
+- `myzmx update` (`update.go`) brings the folder to the latest release (git, or that release's source
+  over it) and runs its `install.sh`; `install.sh` itself never looks for a newer version.
 - The list's width, once dragged, is in `list-width` next to the `hosts` file (`~/.config/zmx-ui`).
 - `install.sh` only downloads the release named in it (`MYZMX_VERSION`, the same as the tag). To try
   a change, build over it: `go build -o bin/myzmx ./cmd/myzmx`.

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.3.0
+
+- **`myzmx update`** gets the latest version, on any computer, whether MyZMX was cloned with git or
+  downloaded as a ZIP. Running `install.sh` again only installs the version its folder came with, and
+  now says so.
+
 ## v1.2.0
 
 - **Drag the edge between the list and the preview** to make the list narrower or wider. The width is

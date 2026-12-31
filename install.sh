@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ZMX_VERSION="${ZMX_VERSION:-1.0.2}"
-MYZMX_VERSION="${MYZMX_VERSION:-v1.2.0}"        # the tag this is released under
+MYZMX_VERSION="${MYZMX_VERSION:-v1.3.0}"        # the tag this is released under
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
 REAL="$HOME/.local/share/myzmx/bin/zmx"      # the official zmx; `zmx` on the PATH is a link to MyZMX
@@ -27,7 +27,7 @@ ZSHRC="$HOME/.zshrc"
 SOURCE_LINE='[[ -r ~/.config/zmx/zmx.zsh ]] && source ~/.config/zmx/zmx.zsh'
 MARK='# zmx: keep shell sessions running after the window closes (zmx a <name>)'
 
-REPO="https://github.com/StanHXY/MyZMX"
+REPO="${MYZMX_REPO:-https://github.com/StanHXY/MyZMX}"
 
 say() { printf '%s\n' "$*"; }
 sha() { if command -v shasum >/dev/null; then shasum -a 256 "$1"; else sha256sum "$1"; fi | awk '{print $1}'; }
@@ -86,7 +86,7 @@ install_myzmx() {
   local have n f
   have="$(have_myzmx)"
   if [ "$have" = "$MYZMX_VERSION" ] && [ -f "$ROOT/bin/agent-linux-amd64" ] && [ -f "$ROOT/bin/agent-linux-arm64" ]; then
-    say "  = MyZMX $have already installed"
+    say "  = MyZMX $have already installed (this folder's version; for a newer one: myzmx update)"
   else
     new="$(mktemp -d "$ROOT/.new.XXXXXX")"      # not local: the trap runs after we return
     trap 'rm -rf "$new"' EXIT

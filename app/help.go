@@ -73,6 +73,7 @@ var helpSections = []struct {
 		{"zmx rename <name> <new>", "the old name goes on working"},
 		{"zmx pin / unpin <name>", "keep it on top"},
 		{"zmx note <name> [text]", "show or set a note"},
+		{"myzmx update", "get the latest version"},
 		{"zmx k <name>", "kill a session"},
 		{"zmx ka [--host <pc>]", "kill all"},
 		{"zmx up / down [file]", "start / end .zmx sessions"},

@@ -39,7 +39,7 @@ That's it. The installer brings zmx along, so there is nothing else to download.
 
 | Later on | Run |
 |---|---|
-| Update | `git -C ~/MyZMX pull && ~/MyZMX/install.sh` (what is running keeps running) |
+| Update | `myzmx update` (what is running keeps running) |
 | Check what is installed | `~/MyZMX/install.sh --check` |
 | Uninstall | `~/MyZMX/install.sh --uninstall` |
 
@@ -218,6 +218,7 @@ Press `?` on any screen. The keys along the bottom are buttons too.
 | `zmx k <name>` / `zmx ka` | end a session / all of them |
 | `zmx up` / `zmx down` | start / end the sessions in `.zmx` |
 | `zmx panes` | arrange this Ghostty tab's panes |
+| `myzmx update` | get the latest version |
 | `zmx help` | every command and key |
 
 Every other zmx command works as before.

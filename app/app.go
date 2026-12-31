@@ -275,6 +275,7 @@ const usage = `MyZMX: persistent terminal sessions, on this computer and others.
   myzmx down [file] [-y]             kill them
   myzmx panes                        arrange this Ghostty tab's splits
   myzmx help                         every command and key
+  myzmx update                       get the latest version
   myzmx version
 
 For scripts and agents, all with --host <pc> too:
@@ -325,6 +326,8 @@ func Main(args []string, version string) int {
 		return cmdPanes()
 	case "help":
 		return cmdHelp()
+	case "update":
+		return cmdUpdate(version)
 	case "version", "--version":
 		fmt.Println("MyZMX", version)
 		return 0

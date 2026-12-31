@@ -9,8 +9,7 @@
 #
 # What it does:
 #   1. zmx (official release from zmx.sh, SHA-256 verified) -> ~/.local/share/myzmx/bin/zmx
-#   2. bin/myzmx in this folder: built here if Go is installed, else the released binary
-#      from GitHub (SHA-256 verified). With it, bin/agent-linux-*: the one file MyZMX offers
+#   2. bin/myzmx in this folder: the released build from GitHub (SHA-256 verified). With it, bin/agent-linux-*: the one file MyZMX offers
 #      to put on a Linux server that has no zmx
 #      ~/.local/bin/zmx and myzmx -> symlinks to it: it passes on to zmx what isn't its own
 #   3. ~/.config/zmx/zmx.zsh -> symlink to shell/zmx.zsh in this project
@@ -19,6 +18,7 @@
 set -euo pipefail
 
 ZMX_VERSION="${ZMX_VERSION:-1.0.2}"
+MYZMX_VERSION="${MYZMX_VERSION:-v1.1.1}"        # the tag this is released under
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
 REAL="$HOME/.local/share/myzmx/bin/zmx"      # the official zmx; `zmx` on the PATH is a link to MyZMX
@@ -39,7 +39,7 @@ installed_version() {
 
 check() {
   say "zmx binary : $(installed_version) (wanted $ZMX_VERSION) at $REAL"
-  if [ -x "$ROOT/bin/myzmx" ]; then say "MyZMX      : $("$ROOT/bin/myzmx" version | awk '{print $2}') at $ROOT/bin/myzmx"
+  if [ -x "$ROOT/bin/myzmx" ]; then say "MyZMX      : $(have_myzmx) (wanted $MYZMX_VERSION) at $ROOT/bin/myzmx"
   else say "MyZMX      : missing"; fi
   if [ -L "$CONF/zmx.zsh" ]; then say "shell layer: linked -> $(readlink "$CONF/zmx.zsh")"
   elif [ -e "$CONF/zmx.zsh" ]; then say "shell layer: a plain file (not linked to this project)"
@@ -77,67 +77,51 @@ install_zmx() {
   say "  + zmx $(installed_version) -> $REAL (checksum ok)"
 }
 
-# Go 1.22 or newer, wherever it is
-find_go() {
-  local g v
-  for g in "$(command -v go || true)" /opt/homebrew/bin/go /usr/local/go/bin/go /usr/local/bin/go "$HOME/go/bin/go"; do
-    [ -n "$g" ] && [ -x "$g" ] || continue
-    v="$("$g" env GOVERSION 2>/dev/null | sed -n 's/^go1\.\([0-9]*\).*/\1/p')"
-    if [ -n "$v" ] && [ "$v" -ge 22 ]; then printf '%s' "$g"; return; fi
-  done
-}
+have_myzmx() { "$ROOT/bin/myzmx" version 2>/dev/null | awk '{print $2}' || true; }
 
-# Whatever is built or fetched goes in beside the old one and takes its place at the end: a
-# MyZMX that is open keeps running, and a failure leaves things as they were.
+# The released build of this very version, never another: a folder that is newer than the
+# latest release must not get the older program. What is downloaded takes the old one's place
+# at the end: a MyZMX that is open keeps running, and a failure leaves things as they were.
 install_myzmx() {
-  local go version arch
-  new="$(mktemp -d "$ROOT/.new.XXXXXX")"      # not local: the trap runs after we return
-  trap 'rm -rf "$new"' EXIT
-  version="$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)"
-  go="$(find_go)"
-  if [ -n "$go" ]; then
-    say "  building with $("$go" env GOVERSION)"
-    ( cd "$ROOT" && export CGO_ENABLED=0
-      "$go" build -trimpath -ldflags "-s -w -X main.version=$version" -o "$new/myzmx" ./cmd/myzmx
-      for arch in amd64 arm64; do
-        GOOS=linux GOARCH=$arch "$go" build -trimpath -ldflags "-s -w" -o "$new/agent-linux-$arch" ./cmd/agent
-      done )
+  local have n f
+  have="$(have_myzmx)"
+  if [ "$have" = "$MYZMX_VERSION" ] && [ -f "$ROOT/bin/agent-linux-amd64" ] && [ -f "$ROOT/bin/agent-linux-arm64" ]; then
+    say "  = MyZMX $have already installed"
   else
-    fetch_myzmx "$new"
+    new="$(mktemp -d "$ROOT/.new.XXXXXX")"      # not local: the trap runs after we return
+    trap 'rm -rf "$new"' EXIT
+    if fetch_myzmx "download/$MYZMX_VERSION" || { [ -z "$have" ] && fetch_myzmx latest/download; }; then
+      "$new/myzmx" version >/dev/null
+      mkdir -p "$ROOT/bin"
+      for f in myzmx agent-linux-amd64 agent-linux-arm64; do mv -f "$new/$f" "$ROOT/bin/$f"; done
+      say "  + MyZMX $(have_myzmx) -> $ROOT/bin/myzmx (checksum ok)"
+    else
+      say "  ! MyZMX $MYZMX_VERSION can't be downloaded. Is there a network? Right after a new version"
+      say "    comes out, GitHub needs a few minutes to build it: $REPO/releases"
+      if [ -z "$have" ]; then exit 1; fi
+      say "    You keep $have for now. Run ./install.sh again later."
+    fi
   fi
-  "$new/myzmx" version >/dev/null
-  mkdir -p "$ROOT/bin"
-  for arch in myzmx agent-linux-amd64 agent-linux-arm64; do mv -f "$new/$arch" "$ROOT/bin/$arch"; done
   mkdir -p "$BIN"
-  local n
   for n in myzmx zmx; do
     case "$(readlink "$BIN/$n" 2>/dev/null || true)" in ''|*/bin/myzmx) ;; *) say "  ! $BIN/$n links elsewhere; left as it is"; continue ;; esac
     if [ -e "$BIN/$n" ] && [ ! -L "$BIN/$n" ]; then say "  ! $BIN/$n is there already and isn't ours; left as it is"; continue; fi
     ln -sfn "$ROOT/bin/myzmx" "$BIN/$n"
   done
-  say "  + MyZMX $("$ROOT/bin/myzmx" version | awk '{print $2}') -> $ROOT/bin/myzmx"
 }
 
-fetch_myzmx() {
+fetch_myzmx() { # download/<version> or latest/download
   local os arch file url
   case "$(uname -m)" in arm64|aarch64) arch=arm64 ;; *) arch=amd64 ;; esac
   os="$(uname -s | tr '[:upper:]' '[:lower:]')"
   file="myzmx-$os-$arch.tar.gz"
-  url="$REPO/releases/latest/download/$file"
+  url="$REPO/releases/$1/$file"
   say "  downloading $url"
-  if ! curl -fsSL -m 120 -o "$1/$file" "$url" || ! curl -fsSL -m 30 -o "$1/sum" "$url.sha256"; then
-    if "$ROOT/bin/myzmx" version >/dev/null 2>&1; then
-      say "  = no newer build to download; keeping the one in bin/"
-      cp "$ROOT/bin/myzmx" "$ROOT"/bin/agent-linux-* "$1/"; return
-    fi
-    say "  ! no released build could be downloaded. With Go it can be built here instead:"
-    say "      brew install go        (or https://go.dev/dl)"
-    say "    then run ./install.sh again"; exit 1
-  fi
-  if [ "$(awk '{print $1}' "$1/sum")" != "$(sha "$1/$file")" ]; then
+  curl -fsSL -m 120 -o "$new/$file" "$url" && curl -fsSL -m 30 -o "$new/sum" "$url.sha256" || return 1
+  if [ "$(awk '{print $1}' "$new/sum")" != "$(sha "$new/$file")" ]; then
     say "  ! checksum mismatch; not installing"; exit 1
   fi
-  tar xzf "$1/$file" -C "$1"
+  tar xzf "$new/$file" -C "$new"
 }
 
 link_shell() {

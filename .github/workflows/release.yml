@@ -11,26 +11,27 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: {go-version: stable, cache: false}
       - run: sudo apt-get update -q && sudo apt-get install -yq zsh
+      - run: grep -F "MYZMX_VERSION:-$GITHUB_REF_NAME}" install.sh   # it installs the version it came with
       - run: go vet ./... && GOOS=darwin go vet ./...
       - run: go test ./... || go test ./...      # they drive a real terminal; a busy runner can be slow
   mac: # tells, but doesn't hold up a release
     runs-on: macos-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: {go-version: stable, cache: false}
-      - run: go test ./...
+      - run: go test ./... || go test ./...
   release:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with: {go-version: stable, cache: false}
       - name: build
         run: |

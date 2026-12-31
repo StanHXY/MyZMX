@@ -50,8 +50,8 @@ That's it. The installer brings zmx along, so there is nothing else to download.
 
 1. Downloads the official zmx from zmx.sh, checks its SHA-256, and puts it at
    `~/.local/share/myzmx/bin/zmx`. If you had zmx at `~/.local/bin/zmx`, it moves there.
-2. Gets MyZMX: built in the cloned folder if you have [Go](https://go.dev/dl) 1.22 or newer,
-   otherwise downloaded from this page's releases, SHA-256 checked.
+2. Downloads MyZMX, already built, from this repository's releases and checks its SHA-256. Nothing
+   is compiled on your Mac, and you don't need Go.
 3. Links it as `~/.local/bin/zmx` and `~/.local/bin/myzmx`. Any zmx command that isn't MyZMX's
    own is passed on to the real zmx unchanged.
 4. Links `~/.config/zmx/zmx.zsh` and adds one `source` line to `~/.zshrc`.
@@ -292,8 +292,8 @@ MyZMX is written in Go, with the standard library only. [AGENTS.md](AGENTS.md) e
 works and [DESIGN.md](DESIGN.md) why it looks and behaves the way it does. `go test ./...` needs zsh
 and python3.
 
-To release, add the version to [CHANGELOG.md](CHANGELOG.md), then push a tag like `v1.0.1`; GitHub
-builds and publishes the rest.
+To release, put the version in [CHANGELOG.md](CHANGELOG.md) and in `install.sh` (`MYZMX_VERSION`),
+then push a tag like `v1.0.1`; GitHub builds and publishes the rest, which takes a few minutes.
 
 ## License
 

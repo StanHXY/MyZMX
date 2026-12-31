@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -68,9 +69,24 @@ func put(p, s string, mode os.FileMode) {
 	os.WriteFile(p, []byte(s), mode)
 }
 
+// tempDir is t.TempDir for what may still be writing a moment after the test: a shell's
+// history, a session's last words.
+func tempDir(t *testing.T) string {
+	d, err := os.MkdirTemp("", "mz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; os.RemoveAll(d) != nil && i < 30; i++ {
+			time.Sleep(100 * time.Millisecond)
+		}
+	})
+	return d
+}
+
 func open(t *testing.T, c conf, argv ...string) *terminal {
 	t.Helper()
-	d, here := t.TempDir(), "../tests"
+	d, here := tempDir(t), "../tests"
 	here, _ = filepath.Abs(here)
 	os.MkdirAll(d+"/bin", 0o755)
 	if !c.own {
@@ -720,7 +736,7 @@ func TestPreviewOnlyWhenLookedAt(t *testing.T) {
 
 // An agent that only knows there is a zmx finds out how to use it.
 func TestZmxInFrontOfZmx(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	put(d+"/.local/share/myzmx/bin/zmx", "#!/bin/sh\n[ \"$1\" = ls ] && printf 'name=build\\tpid=1\\tclients=0\\tcreated=1\\tcwd=/x\\n' || echo \"zmx got: $*\"\n", 0o755)
 	os.MkdirAll(d+"/bin", 0o755)
 	os.Symlink(program, d+"/bin/zmx")
@@ -751,8 +767,21 @@ func TestZmxInFrontOfZmx(t *testing.T) {
 	}
 }
 
+func TestBusyWithoutLabels(t *testing.T) { // zmx on a Mac with a shell that isn't zsh: only ps knows
+	cmd := exec.Command("/bin/sh", "-c", "sleep 30; :")
+	cmd.Start()
+	defer cmd.Wait()
+	defer cmd.Process.Kill()
+	x := dash(t, conf{sessions: J{"job": J{"created": "1", "cwd": "/", "pid": strconv.Itoa(cmd.Process.Pid), "labels": J{}}, "notes": J{"created": "2", "cwd": "/"}}})
+	do := exec.Command(program, "run", "job", "ls")
+	do.Env = x.cmd.Env
+	if out, _ := do.CombinedOutput(); !strings.Contains(string(out), "job is busy with: sleep 30") {
+		t.Error(string(out))
+	}
+}
+
 func TestForAgents(t *testing.T) {
-	d := t.TempDir()
+	d := tempDir(t)
 	do := func(args ...string) (string, int) {
 		t.Helper()
 		cmd := exec.Command(program, args...)

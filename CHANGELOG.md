@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.1.1
+
+- `install.sh` always downloads the finished program and never builds it, with or without Go. It
+  gets the version that belongs to the folder, so a newer folder can't end up with an older program.
+- Fixed: in a session on a Mac whose shell isn't zsh, `myzmx run` and `myzmx wait` didn't see that
+  something was running, and `run` typed into it.
+
 ## v1.1.0
 
 - **Rename a session**: `R`, its right-click menu, or `zmx rename build compile`. What runs in it

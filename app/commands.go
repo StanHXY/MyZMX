@@ -386,6 +386,9 @@ func find(m *Machine, name string) (*Session, error) {
 		return nil, err
 	}
 	if s := called(ss, name); s != nil {
+		if m.local() {
+			withRunning([]*Session{s})
+		}
 		return s, nil
 	}
 	return nil, fmt.Errorf("no session called %s", name)

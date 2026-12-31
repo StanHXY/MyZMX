@@ -9,6 +9,7 @@
 package agent
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -417,7 +418,11 @@ func (s *session) watch() {
 
 func command(pg int) string {
 	b, err := os.ReadFile("/proc/" + strconv.Itoa(pg) + "/cmdline")
-	if err != nil {
+	if err != nil { // a Mac has no /proc
+		b, _ = exec.Command("ps", "-o", "command=", "-p", strconv.Itoa(pg)).Output()
+		b = bytes.Join(bytes.Fields(b), []byte{0})
+	}
+	if len(b) == 0 {
 		return ""
 	}
 	f := strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
